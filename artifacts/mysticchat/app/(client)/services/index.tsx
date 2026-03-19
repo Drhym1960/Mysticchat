@@ -14,12 +14,19 @@ import { COLORS } from '@/constants/colors';
 import ThemedText from '@/components/ui/ThemedText';
 import ServiceCard from '@/components/ui/ServiceCard';
 
-const SERVICE_IMAGES: Record<string, any> = {
+const SERVICE_IMAGES_BY_SLUG: Record<string, any> = {
   'psychic-reading': require('@/assets/service-reading.png'),
   'tarot-reading': require('@/assets/service-tarot.png'),
   'telepathy-mind-reading': require('@/assets/service-cleansing.png'),
   'love-chat': require('@/assets/service-live.png'),
+  'live-chat': require('@/assets/service-live.png'),
   'broom-video-reading': require('@/assets/service-video.png'),
+};
+
+const SERVICE_IMAGES_BY_TYPE: Record<string, any> = {
+  'live': require('@/assets/service-live.png'),
+  'video': require('@/assets/service-video.png'),
+  'order': require('@/assets/service-reading.png'),
 };
 
 interface Service {
@@ -63,7 +70,7 @@ export default function ServicesScreen() {
   const onRefresh = () => { setRefreshing(true); loadData(); };
 
   const getImageForService = (service: Service) => {
-    return SERVICE_IMAGES[service.slug] ?? undefined;
+    return SERVICE_IMAGES_BY_SLUG[service.slug] ?? SERVICE_IMAGES_BY_TYPE[service.type] ?? undefined;
   };
 
   const topPad = Platform.OS === 'web' ? 67 : insets.top;

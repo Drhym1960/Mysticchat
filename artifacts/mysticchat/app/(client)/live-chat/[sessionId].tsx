@@ -1,7 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
-import {
-  View, StyleSheet, FlatList, TextInput, Pressable,
-} from 'react-native';
+import { View, StyleSheet, FlatList, TextInput, Pressable, Image } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -14,6 +12,8 @@ import { supabase } from '@/lib/supabase';
 import { COLORS } from '@/constants/colors';
 import ThemedText from '@/components/ui/ThemedText';
 import MessageBubble from '@/components/ui/MessageBubble';
+
+const advisorImage = require('@/assets/service-live.png');
 
 interface Message {
   id: string;
@@ -129,7 +129,16 @@ export default function LiveChatScreen() {
           <Feather name="arrow-left" size={22} color={COLORS.text} />
         </Pressable>
         <View style={{ flex: 1, alignItems: 'center' }}>
-          <ThemedText variant="h3">Live Reading</ThemedText>
+          <View style={styles.advisorRow}>
+            <Image source={advisorImage} style={styles.headerAvatar} />
+            <View>
+              <ThemedText variant="h3">Live Reading</ThemedText>
+              <View style={styles.liveIndicator}>
+                <View style={styles.liveDot} />
+                <ThemedText variant="caption" color="#10B981" style={{ fontFamily: 'Inter_600SemiBold' }}>LIVE</ThemedText>
+              </View>
+            </View>
+          </View>
           {endsAt && !sessionEnded && (
             <View style={[styles.timer, { borderColor: urgency ? COLORS.error + '88' : COLORS.accent + '88' }]}>
               <Feather name="clock" size={12} color={urgency ? COLORS.error : COLORS.accent} />
@@ -215,6 +224,10 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   backBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  advisorRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  headerAvatar: { width: 40, height: 40, borderRadius: 20, borderWidth: 2, borderColor: '#10B981' + '88' },
+  liveIndicator: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 },
+  liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#10B981' },
   timer: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import {
-  View, StyleSheet, ActivityIndicator, Alert,
+  View, StyleSheet, Alert, Image,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -9,6 +9,8 @@ import { Feather } from '@expo/vector-icons';
 import Animated, {
   useSharedValue, useAnimatedStyle, withRepeat, withTiming,
 } from 'react-native-reanimated';
+
+const advisorImage = require('@/assets/service-live.png');
 
 import { supabase } from '@/lib/supabase';
 import { notifyLiveChat } from '@/lib/api';
@@ -111,16 +113,15 @@ export default function ConnectingScreen() {
         ) : (
           <View style={styles.center}>
             <View style={styles.pulseContainer}>
-              <Animated.View style={[styles.pulseRing, { borderColor: COLORS.accent + '40' }, pulseStyle]} />
-              <View style={styles.iconCircle}>
-                <Feather name="moon" size={40} color={COLORS.accent} />
-              </View>
+              <Animated.View style={[styles.pulseRing, { borderColor: COLORS.accent + '55' }, pulseStyle]} />
+              <Animated.View style={[styles.pulseRingOuter, { borderColor: COLORS.accent + '22' }, pulseStyle]} />
+              <Image source={advisorImage} style={styles.advisorAvatar} />
             </View>
-            <ThemedText variant="h2" style={{ textAlign: 'center', marginTop: 32 }}>
-              Connecting...
+            <ThemedText variant="h2" style={{ textAlign: 'center', marginTop: 28 }}>
+              Connecting to Advisor...
             </ThemedText>
             <ThemedText variant="body" color={COLORS.textSecondary} style={{ textAlign: 'center', marginTop: 8 }}>
-              Waiting for your advisor to accept the session
+              Your advisor has been notified — please wait
             </ThemedText>
             <View style={styles.timerBox}>
               <ThemedText variant="h1" style={{ color: COLORS.accent, fontFamily: 'Inter_700Bold', fontSize: 36 }}>
@@ -141,27 +142,31 @@ const styles = StyleSheet.create({
   content: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   pulseContainer: {
-    width: 120,
-    height: 120,
+    width: 160,
+    height: 160,
     alignItems: 'center',
     justifyContent: 'center',
   },
   pulseRing: {
     position: 'absolute',
-    width: 120,
-    height: 120,
-    borderRadius: 60,
+    width: 148,
+    height: 148,
+    borderRadius: 74,
     borderWidth: 2,
   },
-  iconCircle: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-    backgroundColor: COLORS.surface2,
-    alignItems: 'center',
-    justifyContent: 'center',
+  pulseRingOuter: {
+    position: 'absolute',
+    width: 160,
+    height: 160,
+    borderRadius: 80,
     borderWidth: 1,
-    borderColor: COLORS.cardBorder,
+  },
+  advisorAvatar: {
+    width: 128,
+    height: 128,
+    borderRadius: 64,
+    borderWidth: 3,
+    borderColor: COLORS.accent + '88',
   },
   timerBox: {
     alignItems: 'center',
