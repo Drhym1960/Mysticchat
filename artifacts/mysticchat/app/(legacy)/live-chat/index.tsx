@@ -1,17 +1,29 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import {
-  View, StyleSheet, FlatList, RefreshControl, Pressable, Alert, Platform,
+  View, StyleSheet, FlatList, RefreshControl, Alert, Platform,
+  Pressable, Animated,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
+import * as Notifications from 'expo-notifications';
+import { Audio } from 'expo-av';
 
+import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { COLORS } from '@/constants/colors';
 import ThemedText from '@/components/ui/ThemedText';
 import MysticButton from '@/components/ui/MysticButton';
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldPlaySound: true,
+    shouldSetBadge: true,
+  }),
+});
 
 interface LiveSession {
   id: string;
@@ -24,10 +36,78 @@ interface LiveSession {
 
 export default function LiveChatQueueScreen() {
   const insets = useSafeAreaInsets();
+  const { user } = useAuth();
   const [sessions, setSessions] = useState<LiveSession[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [acting, setActing] = useState<string | null>(null);
+  const [incomingSession, setIncomingSession] = useState<LiveSession | null>(null);
   const topPad = Platform.OS === 'web' ? 67 : insets.top;
+  const soundRef = useRef<Audio.Sound | null>(null);
+  const pulseAnim = useRef(new Animated.Value(1)).current;
+  const knownIds = useRef<Set<string>>(new Set());
+
+  // Register push notifications and store token
+  useEffect(() => {
+    const registerPush = async () => {
+      if (Platform.OS === 'web') return;
+      try {
+        const { status: existing } = await Notifications.getPermissionsAsync();
+        let finalStatus = existing;
+        if (existing !== 'granted') {
+          const { status } = await Notifications.requestPermissionsAsync();
+          finalStatus = status;
+        }
+        if (finalStatus !== 'granted') return;
+        const tokenData = await Notifications.getExpoPushTokenAsync();
+        const token = tokenData.data;
+        if (user?.id && token) {
+          await supabase.from('profiles').update({ push_token: token }).eq('id', user.id);
+        }
+      } catch (e) {
+        console.log('Push registration skipped:', e);
+      }
+    };
+    registerPush();
+  }, [user?.id]);
+
+  // Pulse animation for incoming call
+  useEffect(() => {
+    if (incomingSession) {
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(pulseAnim, { toValue: 1.08, duration: 600, useNativeDriver: true }),
+          Animated.timing(pulseAnim, { toValue: 1, duration: 600, useNativeDriver: true }),
+        ])
+      ).start();
+    } else {
+      pulseAnim.setValue(1);
+    }
+  }, [incomingSession]);
+
+  const playRingtone = async () => {
+    if (Platform.OS === 'web') return;
+    try {
+      await Audio.setAudioModeAsync({ playsInSilentModeIOS: true, staysActiveInBackground: true });
+      const { sound } = await Audio.Sound.createAsync(
+        require('@/assets/ringtone.mp3'),
+        { isLooping: true, volume: 1.0 }
+      );
+      soundRef.current = sound;
+      await sound.playAsync();
+    } catch (e) {
+      console.log('Ringtone error:', e);
+    }
+  };
+
+  const stopRingtone = async () => {
+    try {
+      if (soundRef.current) {
+        await soundRef.current.stopAsync();
+        await soundRef.current.unloadAsync();
+        soundRef.current = null;
+      }
+    } catch (_) {}
+  };
 
   const loadSessions = async () => {
     const { data } = await supabase
@@ -35,7 +115,24 @@ export default function LiveChatQueueScreen() {
       .select('*, profiles(display_name)')
       .in('status', ['pending', 'accepted'])
       .order('created_at', { ascending: true });
-    if (data) setSessions(data as any);
+    if (data) {
+      const list = data as LiveSession[];
+      setSessions(list);
+
+      // Detect new pending sessions
+      const newPending = list.find(s => s.status === 'pending' && !knownIds.current.has(s.id));
+      if (newPending) {
+        knownIds.current.add(newPending.id);
+        setIncomingSession(newPending);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+        playRingtone();
+      }
+      // Clear incoming if no longer pending
+      if (incomingSession && !list.find(s => s.id === incomingSession.id && s.status === 'pending')) {
+        setIncomingSession(null);
+        stopRingtone();
+      }
+    }
     setRefreshing(false);
   };
 
@@ -45,20 +142,21 @@ export default function LiveChatQueueScreen() {
       .channel('live-chat-queue')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'live_chat_sessions' }, loadSessions)
       .subscribe();
-    return () => { supabase.removeChannel(channel); };
+    return () => {
+      supabase.removeChannel(channel);
+      stopRingtone();
+    };
   }, []);
 
   const acceptSession = async (session: LiveSession) => {
     setActing(session.id);
+    stopRingtone();
+    setIncomingSession(null);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     const endsAt = new Date(Date.now() + session.minutes_purchased * 60 * 1000);
     const { error } = await supabase
       .from('live_chat_sessions')
-      .update({
-        status: 'accepted',
-        started_at: new Date().toISOString(),
-        ends_at: endsAt.toISOString(),
-      })
+      .update({ status: 'accepted', started_at: new Date().toISOString(), ends_at: endsAt.toISOString() })
       .eq('id', session.id);
     if (error) Alert.alert('Error', error.message);
     else router.push({ pathname: '/(legacy)/live-chat/[sessionId]', params: { sessionId: session.id } });
@@ -67,6 +165,8 @@ export default function LiveChatQueueScreen() {
 
   const declineSession = async (id: string) => {
     setActing(id);
+    stopRingtone();
+    setIncomingSession(null);
     await supabase.from('live_chat_sessions').update({ status: 'declined' }).eq('id', id);
     setActing(null);
     loadSessions();
@@ -93,7 +193,9 @@ export default function LiveChatQueueScreen() {
           </View>
           <View style={{ flex: 1 }}>
             <ThemedText variant="h3">{clientName}</ThemedText>
-            <ThemedText variant="caption" color={COLORS.textSecondary}>{timeAgo} min ago • {item.minutes_purchased} min session</ThemedText>
+            <ThemedText variant="caption" color={COLORS.textSecondary}>
+              {timeAgo} min ago • {item.minutes_purchased} min session
+            </ThemedText>
           </View>
           <ThemedText style={{ color: COLORS.gold, fontFamily: 'Inter_700Bold' }}>
             ${item.total_paid.toFixed(2)}
@@ -102,20 +204,8 @@ export default function LiveChatQueueScreen() {
 
         {!isAccepted ? (
           <View style={styles.sessionActions}>
-            <MysticButton
-              onPress={() => acceptSession(item)}
-              label="Accept"
-              small
-              style={{ flex: 1 }}
-              loading={acting === item.id}
-            />
-            <MysticButton
-              onPress={() => declineSession(item.id)}
-              label="Decline"
-              variant="danger"
-              small
-              style={{ flex: 1 }}
-            />
+            <MysticButton onPress={() => acceptSession(item)} label="Accept" small style={{ flex: 1 }} loading={acting === item.id} />
+            <MysticButton onPress={() => declineSession(item.id)} label="Decline" variant="danger" small style={{ flex: 1 }} />
           </View>
         ) : (
           <MysticButton
@@ -145,14 +235,9 @@ export default function LiveChatQueueScreen() {
         data={sessions}
         keyExtractor={(item) => item.id}
         renderItem={renderSession}
-        contentContainerStyle={[
-          styles.list,
-          { paddingBottom: Platform.OS === 'web' ? 34 : insets.bottom + 20 },
-        ]}
+        contentContainerStyle={[styles.list, { paddingBottom: Platform.OS === 'web' ? 34 : insets.bottom + 20 }]}
         showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadSessions(); }} tintColor={COLORS.gold} />
-        }
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadSessions(); }} tintColor={COLORS.gold} />}
         ListEmptyComponent={() => (
           <View style={styles.empty}>
             <Feather name="video-off" size={48} color={COLORS.textSecondary} />
@@ -163,6 +248,48 @@ export default function LiveChatQueueScreen() {
           </View>
         )}
       />
+
+      {/* Incoming call overlay */}
+      {incomingSession && (
+        <View style={styles.callOverlay}>
+          <LinearGradient colors={['#1A0A3A', '#0F0A1E']} style={StyleSheet.absoluteFill} />
+          <View style={styles.callContent}>
+            <ThemedText variant="bodySmall" color={COLORS.textSecondary} style={{ letterSpacing: 2 }}>INCOMING LIVE CHAT</ThemedText>
+
+            <Animated.View style={[styles.callAvatar, { transform: [{ scale: pulseAnim }] }]}>
+              <LinearGradient colors={[COLORS.primary, '#4C1D95']} style={styles.callAvatarGrad}>
+                <ThemedText style={{ fontSize: 36, fontFamily: 'Inter_700Bold', color: COLORS.white }}>
+                  {((incomingSession.profiles as any)?.display_name ?? 'C')[0].toUpperCase()}
+                </ThemedText>
+              </LinearGradient>
+              <View style={styles.callRipple1} />
+              <View style={styles.callRipple2} />
+            </Animated.View>
+
+            <ThemedText variant="h2" style={{ marginTop: 20 }}>
+              {(incomingSession.profiles as any)?.display_name ?? 'Client'}
+            </ThemedText>
+            <ThemedText variant="body" color={COLORS.textSecondary} style={{ marginTop: 4 }}>
+              {incomingSession.minutes_purchased} min · ${incomingSession.total_paid.toFixed(2)}
+            </ThemedText>
+
+            <View style={styles.callActions}>
+              <Pressable style={[styles.callBtn, styles.declineBtn]} onPress={() => declineSession(incomingSession.id)}>
+                <Feather name="phone-off" size={28} color={COLORS.white} />
+              </Pressable>
+              <Pressable style={[styles.callBtn, styles.acceptBtn]} onPress={() => acceptSession(incomingSession)}>
+                <Feather name="phone" size={28} color={COLORS.white} />
+              </Pressable>
+            </View>
+
+            <View style={styles.callLabels}>
+              <ThemedText variant="caption" color={COLORS.textSecondary} style={{ width: 72, textAlign: 'center' }}>Decline</ThemedText>
+              <View style={{ width: 72 }} />
+              <ThemedText variant="caption" color={COLORS.textSecondary} style={{ width: 72, textAlign: 'center' }}>Accept</ThemedText>
+            </View>
+          </View>
+        </View>
+      )}
     </View>
   );
 }
@@ -170,13 +297,7 @@ export default function LiveChatQueueScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 16, gap: 12 },
-  countBadge: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  countBadge: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   list: { paddingHorizontal: 20 },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 80 },
   sessionCard: {
@@ -189,30 +310,44 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   activeBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    backgroundColor: COLORS.success + '22',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 20,
+    flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start',
+    backgroundColor: COLORS.success + '22', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 20,
   },
-  activeDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: COLORS.success,
-  },
+  activeDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: COLORS.success },
   sessionHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   clientAvatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: COLORS.surface2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: COLORS.cardBorder,
+    width: 44, height: 44, borderRadius: 22,
+    backgroundColor: COLORS.surface2, alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1, borderColor: COLORS.cardBorder,
   },
   sessionActions: { flexDirection: 'row', gap: 10 },
+  // Incoming call overlay
+  callOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 999,
+  },
+  callContent: { alignItems: 'center', gap: 4 },
+  callAvatar: { marginTop: 32, alignItems: 'center', justifyContent: 'center', width: 120, height: 120 },
+  callAvatarGrad: {
+    width: 120, height: 120, borderRadius: 60,
+    alignItems: 'center', justifyContent: 'center', zIndex: 2,
+  },
+  callRipple1: {
+    position: 'absolute', width: 160, height: 160, borderRadius: 80,
+    borderWidth: 1, borderColor: COLORS.primary + '55', zIndex: 1,
+  },
+  callRipple2: {
+    position: 'absolute', width: 200, height: 200, borderRadius: 100,
+    borderWidth: 1, borderColor: COLORS.primary + '33', zIndex: 0,
+  },
+  callActions: { flexDirection: 'row', gap: 48, marginTop: 48 },
+  callLabels: { flexDirection: 'row', gap: 48, marginTop: 12 },
+  callBtn: {
+    width: 72, height: 72, borderRadius: 36,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  declineBtn: { backgroundColor: COLORS.error },
+  acceptBtn: { backgroundColor: COLORS.success },
 });

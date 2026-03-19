@@ -11,6 +11,8 @@ interface Profile {
   is_online: boolean;
   has_used_free_reading: boolean;
   stripe_customer_id: string | null;
+  credit_balance: number;
+  push_token: string | null;
   created_at: string;
 }
 
@@ -36,7 +38,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const fetchProfile = async (userId: string) => {
     const { data, error } = await supabase
       .from('profiles')
-      .select('id, role, display_name, avatar_url, advisor_available, is_online, has_used_free_reading, stripe_customer_id, created_at')
+      .select('id, role, display_name, avatar_url, advisor_available, is_online, has_used_free_reading, stripe_customer_id, credit_balance, push_token, created_at')
       .eq('id', userId)
       .single();
     if (error) {
@@ -96,6 +98,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         id: data.user.id,
         role: 'client',
         display_name: displayName,
+        credit_balance: 0,
       });
     }
   };
