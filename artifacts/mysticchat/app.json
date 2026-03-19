@@ -14,9 +14,19 @@
       "backgroundColor": "#0F0A1E"
     },
     "ios": {
-      "supportsTablet": false
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSCameraUsageDescription": "Used to pick videos for delivery.",
+        "NSPhotoLibraryUsageDescription": "Used to select videos and images."
+      }
     },
-    "android": {},
+    "android": {
+      "permissions": [
+        "READ_MEDIA_VIDEO",
+        "READ_MEDIA_IMAGES",
+        "CAMERA"
+      ]
+    },
     "web": {
       "favicon": "./assets/images/icon.png"
     },
@@ -28,7 +38,22 @@
         }
       ],
       "expo-font",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/icon.png",
+          "color": "#7C3AED",
+          "sounds": []
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow MysticChat to access your photos to upload videos.",
+          "cameraPermission": "Allow MysticChat to access your camera."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

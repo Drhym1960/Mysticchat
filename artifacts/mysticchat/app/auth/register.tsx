@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
 import {
   View, StyleSheet, TextInput, ScrollView, Pressable,
-  KeyboardAvoidingView, Platform, Alert,
+  KeyboardAvoidingView, Platform, Alert, Image,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
@@ -67,9 +67,11 @@ export default function RegisterScreen() {
           keyboardShouldPersistTaps="handled"
         >
           <View style={styles.header}>
-            <View style={styles.iconRing}>
-              <Feather name="star" size={36} color={COLORS.gold} />
-            </View>
+            <Image
+              source={require('@/assets/logo.png')}
+              style={styles.logo}
+              resizeMode="contain"
+            />
             <ThemedText variant="h1" style={styles.title}>Begin Your Journey</ThemedText>
             <ThemedText variant="body" color={COLORS.textSecondary} style={styles.subtitle}>
               Get your first reading free
@@ -153,15 +155,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
-  iconRing: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: COLORS.surface2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: COLORS.gold + '44',
+  logo: {
+    width: 160,
+    height: 160,
     marginBottom: 8,
   },
   title: { textAlign: 'center' },

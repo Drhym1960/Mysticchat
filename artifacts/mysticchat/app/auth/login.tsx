@@ -1,12 +1,11 @@
 import React, { useState, useRef } from 'react';
 import {
   View, StyleSheet, TextInput, ScrollView, Pressable,
-  KeyboardAvoidingView, Platform, Alert,
+  KeyboardAvoidingView, Platform, Alert, Image,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Feather } from '@expo/vector-icons';
 
 import { useAuth } from '@/context/AuthContext';
 import { COLORS } from '@/constants/colors';
@@ -61,9 +60,11 @@ export default function LoginScreen() {
           keyboardShouldPersistTaps="handled"
         >
           <View style={styles.header}>
-            <View style={styles.iconRing}>
-              <Feather name="moon" size={36} color={COLORS.accent} />
-            </View>
+            <Image
+              source={require('@/assets/logo.png')}
+              style={styles.logo}
+              resizeMode="contain"
+            />
             <ThemedText variant="h1" style={styles.title}>Welcome Back</ThemedText>
             <ThemedText variant="body" color={COLORS.textSecondary} style={styles.subtitle}>
               The stars have been waiting for you
@@ -131,15 +132,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
-  iconRing: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    backgroundColor: COLORS.surface2,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: COLORS.cardBorder,
+  logo: {
+    width: 160,
+    height: 160,
     marginBottom: 8,
   },
   title: { textAlign: 'center' },
