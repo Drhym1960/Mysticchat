@@ -6,9 +6,11 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import { usePaymentSheet } from '@/hooks/usePaymentSheet';
 
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
+import { createPaymentIntent } from '@/lib/api';
 import { COLORS } from '@/constants/colors';
 import ThemedText from '@/components/ui/ThemedText';
 import MysticButton from '@/components/ui/MysticButton';
@@ -32,6 +34,7 @@ export default function ClientProfileScreen() {
   const { profile, user, signOut, refreshProfile } = useAuth();
   const insets = useSafeAreaInsets();
   const topPad = Platform.OS === 'web' ? 67 : insets.top;
+  const { initPaymentSheet, presentPaymentSheet } = usePaymentSheet();
 
   const [showAddCredits, setShowAddCredits] = useState(false);
   const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
@@ -49,17 +52,55 @@ export default function ClientProfileScreen() {
       Alert.alert('Select Amount', 'Please choose a credit amount to add.');
       return;
     }
+    if (!user?.id) return;
     setAddingCredits(true);
     try {
-      const newBalance = (profile?.credit_balance ?? 0) + selectedAmount;
-      const { error } = await supabase
-        .from('profiles')
-        .update({ credit_balance: newBalance })
-        .eq('id', user!.id);
-      if (error) throw new Error(error.message);
+      const data = await createPaymentIntent({
+        kind: 'credits',
+        userId: user.id,
+        amount: selectedAmount,
+      });
 
+      const { error: initError } = await initPaymentSheet({
+        paymentIntentClientSecret: data.paymentIntentClientSecret,
+        merchantDisplayName: 'MysticChat',
+        style: 'alwaysDark',
+        appearance: {
+          colors: {
+            primary: COLORS.gold,
+            background: '#1A0A3A',
+            componentBackground: '#2D1B69',
+            componentBorder: COLORS.cardBorder,
+            componentDivider: COLORS.border,
+            primaryText: COLORS.text,
+            secondaryText: COLORS.textSecondary,
+            componentText: COLORS.text,
+            placeholderText: COLORS.textSecondary,
+            icon: COLORS.textSecondary,
+            error: COLORS.error,
+          },
+        },
+      });
+
+      if (initError) {
+        Alert.alert('Payment Setup Failed', initError.message);
+        return;
+      }
+
+      const { error: presentError } = await presentPaymentSheet();
+
+      if (presentError) {
+        if (presentError.code !== 'Canceled') {
+          Alert.alert('Payment Failed', presentError.message);
+        }
+        return;
+      }
+
+      // Payment succeeded — update balance immediately (webhook also updates as backup)
+      const newBalance = (profile?.credit_balance ?? 0) + selectedAmount;
+      await supabase.from('profiles').update({ credit_balance: newBalance }).eq('id', user.id);
       await supabase.from('credit_transactions').insert({
-        user_id: user!.id,
+        user_id: user.id,
         amount: selectedAmount,
         type: 'credit',
         note: `Added $${selectedAmount} credit`,
@@ -71,7 +112,7 @@ export default function ClientProfileScreen() {
       setSelectedAmount(null);
       Alert.alert('Credits Added!', `$${selectedAmount.toFixed(2)} has been added to your account balance.`);
     } catch (err: any) {
-      Alert.alert('Failed', err.message);
+      Alert.alert('Failed', err.message || 'Could not process payment. Check your connection.');
     } finally {
       setAddingCredits(false);
     }
@@ -239,6 +280,13 @@ export default function ClientProfileScreen() {
               ))}
             </View>
 
+            <View style={styles.securityNote}>
+              <Feather name="lock" size={12} color={COLORS.success} />
+              <ThemedText variant="caption" color={COLORS.success} style={{ marginLeft: 6 }}>
+                Secured by Stripe — your card details are never stored
+              </ThemedText>
+            </View>
+
             <View style={styles.modalActions}>
               <MysticButton
                 onPress={handleAddCredits}
@@ -290,7 +338,6 @@ const styles = StyleSheet.create({
     width: 34, height: 34, borderRadius: 10,
     backgroundColor: COLORS.accent + '22', alignItems: 'center', justifyContent: 'center',
   },
-  // Modal
   modalOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.6)' },
   modalContent: {
     borderTopLeftRadius: 28, borderTopRightRadius: 28,
@@ -299,13 +346,20 @@ const styles = StyleSheet.create({
     borderTopWidth: 1, borderColor: COLORS.cardBorder,
   },
   modalHandle: { width: 40, height: 4, backgroundColor: COLORS.border, borderRadius: 2, marginBottom: 24 },
-  amountGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, justifyContent: 'center', marginBottom: 24 },
+  amountGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, justifyContent: 'center', marginBottom: 16 },
   amountOption: {
     width: 130, paddingVertical: 20, borderRadius: 16,
     backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border,
     alignItems: 'center', justifyContent: 'center',
   },
   amountSelected: { borderColor: COLORS.gold, backgroundColor: COLORS.gold + '15' },
+  securityNote: {
+    flexDirection: 'row', alignItems: 'center',
+    backgroundColor: COLORS.success + '11',
+    paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20,
+    borderWidth: 1, borderColor: COLORS.success + '33',
+    marginBottom: 20,
+  },
   modalActions: { width: '100%', gap: 10 },
   confirmBox: {
     margin: 32, borderRadius: 24, padding: 28, overflow: 'hidden',

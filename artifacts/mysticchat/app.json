@@ -71,6 +71,13 @@
         {
           "microphonePermission": "Allow MysticChat to access your microphone for live sessions."
         }
+      ],
+      [
+        "@stripe/stripe-react-native",
+        {
+          "merchantIdentifier": "merchant.com.mysticchat.app",
+          "enableGooglePay": false
+        }
       ]
     ],
     "experiments": {

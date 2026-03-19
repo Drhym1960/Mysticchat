@@ -15,16 +15,24 @@ const supabase = createClient(
 
 router.post('/create-payment-intent', async (req, res) => {
   try {
-    const { kind, id } = req.body as { kind: 'order' | 'live_chat'; id: string };
+    const { kind, id, userId, amount } = req.body as {
+      kind: 'order' | 'live_chat' | 'credits';
+      id?: string;
+      userId?: string;
+      amount?: number;
+    };
 
-    if (!kind || !id) {
-      return res.status(400).json({ error: 'kind and id are required' });
+    if (!kind) {
+      return res.status(400).json({ error: 'kind is required' });
     }
 
-    let amount: number;
+    let stripeAmount: number;
     let customerId: string | undefined;
+    let metadata: Record<string, string> = { kind };
 
     if (kind === 'order') {
+      if (!id) return res.status(400).json({ error: 'id is required for orders' });
+
       const { data: order, error } = await supabase
         .from('orders')
         .select('total_price, client_id, paid, profiles(stripe_customer_id)')
@@ -34,9 +42,13 @@ router.post('/create-payment-intent', async (req, res) => {
       if (error || !order) return res.status(404).json({ error: 'Order not found' });
       if (order.paid) return res.status(400).json({ error: 'Order already paid' });
 
-      amount = Math.round(order.total_price * 100);
+      stripeAmount = Math.round(order.total_price * 100);
       customerId = (order.profiles as any)?.stripe_customer_id ?? undefined;
-    } else {
+      metadata.record_id = id;
+
+    } else if (kind === 'live_chat') {
+      if (!id) return res.status(400).json({ error: 'id is required for live_chat' });
+
       const { data: session, error } = await supabase
         .from('live_chat_sessions')
         .select('total_paid, client_id, paid, profiles(stripe_customer_id)')
@@ -46,19 +58,43 @@ router.post('/create-payment-intent', async (req, res) => {
       if (error || !session) return res.status(404).json({ error: 'Session not found' });
       if (session.paid) return res.status(400).json({ error: 'Session already paid' });
 
-      amount = Math.round(session.total_paid * 100);
+      stripeAmount = Math.round(session.total_paid * 100);
       customerId = (session.profiles as any)?.stripe_customer_id ?? undefined;
+      metadata.record_id = id;
+
+    } else if (kind === 'credits') {
+      if (!userId || !amount) {
+        return res.status(400).json({ error: 'userId and amount are required for credits' });
+      }
+      const validAmounts = [10, 20, 50, 100];
+      if (!validAmounts.includes(amount)) {
+        return res.status(400).json({ error: 'Invalid credit amount. Must be 10, 20, 50, or 100.' });
+      }
+
+      const { data: profile } = await supabase
+        .from('profiles')
+        .select('stripe_customer_id')
+        .eq('id', userId)
+        .single();
+
+      stripeAmount = Math.round(amount * 100);
+      customerId = (profile as any)?.stripe_customer_id ?? undefined;
+      metadata.user_id = userId;
+      metadata.credit_amount = amount.toString();
+
+    } else {
+      return res.status(400).json({ error: 'Invalid kind' });
     }
 
-    if (!amount || amount < 50) {
+    if (!stripeAmount || stripeAmount < 50) {
       return res.status(400).json({ error: 'Invalid amount' });
     }
 
     const paymentIntent = await stripe.paymentIntents.create({
-      amount,
+      amount: stripeAmount,
       currency: 'usd',
       customer: customerId,
-      metadata: { kind, record_id: id },
+      metadata,
       automatic_payment_methods: { enabled: true },
     });
 
@@ -83,7 +119,7 @@ router.post('/webhook', async (req, res) => {
 
   if (event.type === 'payment_intent.succeeded') {
     const pi = event.data.object as Stripe.PaymentIntent;
-    const { kind, record_id } = pi.metadata;
+    const { kind, record_id, user_id, credit_amount } = pi.metadata;
 
     try {
       if (kind === 'order') {
@@ -91,11 +127,35 @@ router.post('/webhook', async (req, res) => {
           .from('orders')
           .update({ paid: true, payment_intent_id: pi.id })
           .eq('id', record_id);
+
       } else if (kind === 'live_chat') {
         await supabase
           .from('live_chat_sessions')
           .update({ paid: true, payment_intent_id: pi.id })
           .eq('id', record_id);
+
+      } else if (kind === 'credits') {
+        const creditDollars = parseFloat(credit_amount);
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('credit_balance')
+          .eq('id', user_id)
+          .single();
+
+        const newBalance = ((profile as any)?.credit_balance ?? 0) + creditDollars;
+
+        await supabase
+          .from('profiles')
+          .update({ credit_balance: newBalance })
+          .eq('id', user_id);
+
+        await supabase.from('credit_transactions').insert({
+          user_id,
+          amount: creditDollars,
+          type: 'credit',
+          note: `Added $${creditDollars} credit`,
+          balance_after: newBalance,
+        });
       }
     } catch (err: any) {
       console.error('DB update after payment failed:', err.message);

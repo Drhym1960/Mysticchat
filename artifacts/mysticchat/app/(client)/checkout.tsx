@@ -6,8 +6,10 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
+import { usePaymentSheet } from '@/hooks/usePaymentSheet';
 
 import { createPaymentIntent } from '@/lib/api';
+import { supabase } from '@/lib/supabase';
 import { COLORS } from '@/constants/colors';
 import ThemedText from '@/components/ui/ThemedText';
 import MysticButton from '@/components/ui/MysticButton';
@@ -16,35 +18,58 @@ export default function CheckoutScreen() {
   const { kind, id } = useLocalSearchParams<{ kind: 'order' | 'live_chat'; id: string }>();
   const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(false);
+  const { initPaymentSheet, presentPaymentSheet } = usePaymentSheet();
 
   const handlePay = async () => {
     setLoading(true);
     try {
-      const data = await createPaymentIntent({ kind: kind as any, id });
-      // In a full implementation with @stripe/stripe-react-native, 
-      // we'd present the PaymentSheet here using:
-      // await initPaymentSheet({ paymentIntentClientSecret: data.paymentIntentClientSecret, ... });
-      // await presentPaymentSheet();
-      // For now show a confirmation dialog
-      Alert.alert(
-        'Payment Ready',
-        `Payment intent created. In the full build, this would open the Stripe PaymentSheet.\n\nPayment Intent: ${data.paymentIntentClientSecret?.substring(0, 20)}...`,
-        [
-          {
-            text: 'Simulate Success',
-            onPress: () => {
-              if (kind === 'live_chat') {
-                router.replace({ pathname: '/(client)/live-chat/connecting', params: { sessionId: id } });
-              } else {
-                router.replace('/(client)/orders');
-              }
-            },
+      const data = await createPaymentIntent({ kind: kind as 'order' | 'live_chat', id });
+
+      const { error: initError } = await initPaymentSheet({
+        paymentIntentClientSecret: data.paymentIntentClientSecret,
+        merchantDisplayName: 'MysticChat',
+        style: 'alwaysDark',
+        appearance: {
+          colors: {
+            primary: COLORS.accent,
+            background: '#1A0A3A',
+            componentBackground: '#2D1B69',
+            componentBorder: COLORS.cardBorder,
+            componentDivider: COLORS.border,
+            primaryText: COLORS.text,
+            secondaryText: COLORS.textSecondary,
+            componentText: COLORS.text,
+            placeholderText: COLORS.textSecondary,
+            icon: COLORS.textSecondary,
+            error: COLORS.error,
           },
-          { text: 'Cancel', style: 'cancel' },
-        ]
-      );
+        },
+      });
+
+      if (initError) {
+        Alert.alert('Payment Setup Failed', initError.message);
+        return;
+      }
+
+      const { error: presentError } = await presentPaymentSheet();
+
+      if (presentError) {
+        if (presentError.code !== 'Canceled') {
+          Alert.alert('Payment Failed', presentError.message);
+        }
+        return;
+      }
+
+      // Payment succeeded — mark as paid in DB immediately (webhook also does this)
+      if (kind === 'order') {
+        await supabase.from('orders').update({ paid: true }).eq('id', id);
+        router.replace('/(client)/orders');
+      } else {
+        await supabase.from('live_chat_sessions').update({ paid: true }).eq('id', id);
+        router.replace({ pathname: '/(client)/live-chat/connecting', params: { sessionId: id } });
+      }
     } catch (err: any) {
-      Alert.alert('Payment Error', err.message || 'Could not initialize payment');
+      Alert.alert('Payment Error', err.message || 'Could not initialize payment. Check your connection.');
     } finally {
       setLoading(false);
     }
@@ -68,7 +93,7 @@ export default function CheckoutScreen() {
           </LinearGradient>
           <ThemedText variant="h2" style={{ textAlign: 'center', marginTop: 20 }}>Secure Checkout</ThemedText>
           <ThemedText variant="body" color={COLORS.textSecondary} style={{ textAlign: 'center', marginTop: 8 }}>
-            Your payment is encrypted and secure
+            Your payment is encrypted and processed securely by Stripe
           </ThemedText>
 
           <View style={styles.securityRow}>
