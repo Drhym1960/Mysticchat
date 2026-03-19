@@ -9,6 +9,9 @@
       "distribution": "internal",
       "android": {
         "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_DOMAIN": "0c2e77be-0525-4812-af31-17fd52fbabeb-00-p6oncifi4tr5.spock.replit.dev"
       }
     },
     "preview": {
@@ -18,11 +21,17 @@
       },
       "ios": {
         "simulator": true
+      },
+      "env": {
+        "EXPO_PUBLIC_DOMAIN": "0c2e77be-0525-4812-af31-17fd52fbabeb-00-p6oncifi4tr5.spock.replit.dev"
       }
     },
     "production": {
       "android": {
         "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_DOMAIN": "0c2e77be-0525-4812-af31-17fd52fbabeb-00-p6oncifi4tr5.spock.replit.dev"
       }
     }
   },
