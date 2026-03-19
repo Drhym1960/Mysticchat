@@ -15,6 +15,14 @@ import ThemedText from '@/components/ui/ThemedText';
 import ServiceCard from '@/components/ui/ServiceCard';
 import { getServiceLocalData } from '@/constants/servicesData';
 
+const SLUG_ORDER = [
+  'psychic-reading',
+  'tarot-reading',
+  'telepathy-mind-reading',
+  'live-chat',
+  'broom-turning-reading',
+];
+
 interface Service {
   id: string;
   slug: string;
@@ -45,7 +53,14 @@ export default function ServicesScreen() {
       supabase.from('services').select('*').eq('is_active', true).order('type'),
       supabase.rpc('get_advisor_status'),
     ]);
-    if (svcData) setServices(svcData);
+    if (svcData) {
+      const sorted = [...svcData].sort((a, b) => {
+        const ai = SLUG_ORDER.indexOf(a.slug);
+        const bi = SLUG_ORDER.indexOf(b.slug);
+        return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
+      });
+      setServices(sorted);
+    }
     if (statusData) setAdvisorStatus(statusData as any);
     setLoading(false);
     setRefreshing(false);
@@ -128,9 +143,6 @@ export default function ServicesScreen() {
                   cardGradient={local?.cardGradient}
                   freeAvailable={freeAvailable && service.type === 'order'}
                   onPress={() => {
-                    if (service.type === 'live' && !advisorStatus?.advisor_available) {
-                      return;
-                    }
                     router.push({ pathname: '/(client)/services/[id]', params: { id: service.id } });
                   }}
                 />
