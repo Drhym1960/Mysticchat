@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, ScrollView, Switch, Alert, Platform } from 'react-native';
+import { View, StyleSheet, ScrollView, Switch, Modal, Alert, Platform, Pressable } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 
 import { useAuth } from '@/context/AuthContext';
@@ -11,11 +12,19 @@ import { COLORS } from '@/constants/colors';
 import ThemedText from '@/components/ui/ThemedText';
 import MysticButton from '@/components/ui/MysticButton';
 
+const INFO_LINKS = [
+  { label: 'About MysticChat', icon: 'moon', path: '/info/about' },
+  { label: 'FAQ', icon: 'help-circle', path: '/info/faq' },
+  { label: 'Privacy Policy', icon: 'shield', path: '/info/privacy' },
+  { label: 'Terms of Use', icon: 'file-text', path: '/info/terms' },
+];
+
 export default function AdvisorProfileScreen() {
   const { profile, user, signOut, refreshProfile } = useAuth();
   const insets = useSafeAreaInsets();
   const [available, setAvailable] = useState(profile?.advisor_available ?? true);
   const [toggling, setToggling] = useState(false);
+  const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
   const topPad = Platform.OS === 'web' ? 67 : insets.top;
 
   const toggleFAAST = async (value: boolean) => {
@@ -34,12 +43,7 @@ export default function AdvisorProfileScreen() {
     setToggling(false);
   };
 
-  const handleSignOut = () => {
-    Alert.alert('Sign Out', 'Are you sure?', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign Out', style: 'destructive', onPress: signOut },
-    ]);
-  };
+  const handleSignOut = () => setShowSignOutConfirm(true);
 
   return (
     <View style={[styles.container, { paddingTop: topPad }]}>
@@ -51,7 +55,7 @@ export default function AdvisorProfileScreen() {
       <ScrollView
         contentContainerStyle={[
           styles.content,
-          { paddingBottom: Platform.OS === 'web' ? 34 : insets.bottom + 24 },
+          { paddingBottom: Platform.OS === 'web' ? 80 : insets.bottom + 80 },
         ]}
         showsVerticalScrollIndicator={false}
       >
@@ -64,7 +68,9 @@ export default function AdvisorProfileScreen() {
           <ThemedText variant="bodySmall" color={COLORS.textSecondary}>{user?.email}</ThemedText>
           <View style={styles.advisorBadge}>
             <Feather name="star" size={12} color={COLORS.gold} />
-            <ThemedText variant="caption" color={COLORS.gold} style={{ marginLeft: 4, fontFamily: 'Inter_600SemiBold' }}>LEGACY ADVISOR</ThemedText>
+            <ThemedText variant="caption" color={COLORS.gold} style={{ marginLeft: 4, fontFamily: 'Inter_600SemiBold' }}>
+              LEGACY ADVISOR
+            </ThemedText>
           </View>
         </View>
 
@@ -76,13 +82,13 @@ export default function AdvisorProfileScreen() {
               <View style={styles.faastHeader}>
                 <Feather name="zap" size={18} color={available ? COLORS.gold : COLORS.textSecondary} />
                 <ThemedText variant="h3" style={{ marginLeft: 8 }}>
-                  {available ? 'Available' : 'Unavailable'}
+                  {available ? 'Available for Live Chat' : 'Unavailable'}
                 </ThemedText>
               </View>
               <ThemedText variant="bodySmall" color={COLORS.textSecondary} style={{ marginTop: 4 }}>
                 {available
-                  ? 'Clients can book live sessions with you'
-                  : 'Live chat booking is disabled for clients'}
+                  ? 'Clients can book live sessions with you now'
+                  : 'Live chat booking is disabled for all clients'}
               </ThemedText>
             </View>
             <Switch
@@ -101,17 +107,63 @@ export default function AdvisorProfileScreen() {
           </View>
         </View>
 
-        {/* Info */}
+        {/* Account info */}
         <View style={styles.section}>
           <ThemedText variant="label" color={COLORS.textSecondary} style={styles.sectionTitle}>ACCOUNT INFO</ThemedText>
           <View style={styles.row}>
             <Feather name="mail" size={16} color={COLORS.textSecondary} />
             <ThemedText variant="body" color={COLORS.textSecondary} style={{ marginLeft: 10 }}>{user?.email}</ThemedText>
           </View>
+          <View style={[styles.row, { marginTop: 12 }]}>
+            <Feather name="calendar" size={16} color={COLORS.textSecondary} />
+            <ThemedText variant="body" color={COLORS.textSecondary} style={{ marginLeft: 10 }}>
+              Member since {profile?.created_at ? new Date(profile.created_at).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : '—'}
+            </ThemedText>
+          </View>
+        </View>
+
+        {/* Info & Legal links */}
+        <View style={styles.section}>
+          <ThemedText variant="label" color={COLORS.textSecondary} style={styles.sectionTitle}>INFORMATION & LEGAL</ThemedText>
+          {INFO_LINKS.map((link, i) => (
+            <Pressable
+              key={link.path}
+              style={[styles.infoLink, i < INFO_LINKS.length - 1 && styles.infoLinkBorder]}
+              onPress={() => router.push(link.path as any)}
+            >
+              <View style={styles.infoLinkLeft}>
+                <View style={styles.infoLinkIcon}>
+                  <Feather name={link.icon as any} size={16} color={COLORS.gold} />
+                </View>
+                <ThemedText variant="body">{link.label}</ThemedText>
+              </View>
+              <Feather name="chevron-right" size={18} color={COLORS.textSecondary} />
+            </Pressable>
+          ))}
         </View>
 
         <MysticButton onPress={handleSignOut} label="Sign Out" variant="danger" />
       </ScrollView>
+
+      {/* Sign Out Confirmation Modal */}
+      <Modal visible={showSignOutConfirm} transparent animationType="fade" onRequestClose={() => setShowSignOutConfirm(false)}>
+        <Pressable style={styles.modalOverlay} onPress={() => setShowSignOutConfirm(false)}>
+          <View style={styles.confirmBox}>
+            <LinearGradient colors={['#1A0A3A', '#0F0A1E']} style={StyleSheet.absoluteFill} />
+            <View style={[styles.confirmIconRing, { borderColor: '#EF4444' + '44' }]}>
+              <Feather name="log-out" size={28} color="#EF4444" />
+            </View>
+            <ThemedText variant="h2" style={{ marginTop: 16, textAlign: 'center' }}>Sign Out?</ThemedText>
+            <ThemedText variant="body" color={COLORS.textSecondary} style={{ textAlign: 'center', marginTop: 8, marginBottom: 24 }}>
+              You will be returned to the login screen.
+            </ThemedText>
+            <View style={styles.confirmButtons}>
+              <MysticButton onPress={() => setShowSignOutConfirm(false)} label="Cancel" variant="ghost" style={{ flex: 1 }} />
+              <MysticButton onPress={() => { setShowSignOutConfirm(false); signOut(); }} label="Sign Out" variant="danger" style={{ flex: 1 }} />
+            </View>
+          </View>
+        </Pressable>
+      </Modal>
     </View>
   );
 }
@@ -123,27 +175,35 @@ const styles = StyleSheet.create({
   avatarSection: { alignItems: 'center', paddingVertical: 20 },
   avatar: { width: 88, height: 88, borderRadius: 44, alignItems: 'center', justifyContent: 'center' },
   advisorBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: COLORS.gold + '22',
-    borderWidth: 1,
-    borderColor: COLORS.gold + '44',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 20,
-    marginTop: 8,
+    flexDirection: 'row', alignItems: 'center',
+    backgroundColor: COLORS.gold + '22', borderWidth: 1, borderColor: COLORS.gold + '44',
+    paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20, marginTop: 8,
   },
-  section: {
-    backgroundColor: COLORS.surface,
-    borderRadius: 16,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: COLORS.cardBorder,
-  },
+  section: { backgroundColor: COLORS.surface, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: COLORS.cardBorder },
   sectionTitle: { marginBottom: 12 },
   faastRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   faastHeader: { flexDirection: 'row', alignItems: 'center' },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   row: { flexDirection: 'row', alignItems: 'center' },
+  infoLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12 },
+  infoLinkBorder: { borderBottomWidth: 1, borderBottomColor: COLORS.border },
+  infoLinkLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  infoLinkIcon: {
+    width: 34, height: 34, borderRadius: 10,
+    backgroundColor: COLORS.gold + '22', alignItems: 'center', justifyContent: 'center',
+  },
+  modalOverlay: {
+    flex: 1, justifyContent: 'center',
+    backgroundColor: 'rgba(0,0,0,0.6)',
+  },
+  confirmBox: {
+    margin: 32, borderRadius: 24, padding: 28, overflow: 'hidden',
+    alignItems: 'center', borderWidth: 1, borderColor: COLORS.cardBorder,
+  },
+  confirmIconRing: {
+    width: 64, height: 64, borderRadius: 32,
+    borderWidth: 1, alignItems: 'center', justifyContent: 'center',
+  },
+  confirmButtons: { flexDirection: 'row', gap: 12, width: '100%' },
 });

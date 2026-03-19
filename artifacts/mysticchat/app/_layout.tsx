@@ -52,6 +52,7 @@ function RootLayoutNav() {
       <Stack.Screen name="auth/register" />
       <Stack.Screen name="(client)" />
       <Stack.Screen name="(legacy)" />
+      <Stack.Screen name="info" />
     </Stack>
   );
 }

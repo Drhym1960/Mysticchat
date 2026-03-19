@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import {
   View, StyleSheet, ScrollView, Alert, Modal, Pressable, Platform,
-  ActivityIndicator,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
+import { router } from 'expo-router';
 
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
@@ -15,21 +15,30 @@ import MysticButton from '@/components/ui/MysticButton';
 
 const CREDIT_AMOUNTS = [10, 20, 50, 100];
 
+interface InfoLink {
+  label: string;
+  icon: string;
+  path: string;
+}
+
+const INFO_LINKS: InfoLink[] = [
+  { label: 'About MysticChat', icon: 'moon', path: '/info/about' },
+  { label: 'FAQ', icon: 'help-circle', path: '/info/faq' },
+  { label: 'Privacy Policy', icon: 'shield', path: '/info/privacy' },
+  { label: 'Terms of Use', icon: 'file-text', path: '/info/terms' },
+];
+
 export default function ClientProfileScreen() {
   const { profile, user, signOut, refreshProfile } = useAuth();
   const insets = useSafeAreaInsets();
   const topPad = Platform.OS === 'web' ? 67 : insets.top;
 
   const [showAddCredits, setShowAddCredits] = useState(false);
+  const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
   const [selectedAmount, setSelectedAmount] = useState<number | null>(null);
   const [addingCredits, setAddingCredits] = useState(false);
 
-  const handleSignOut = () => {
-    Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign Out', style: 'destructive', onPress: signOut },
-    ]);
-  };
+  const handleSignOut = () => setShowSignOutConfirm(true);
 
   const initials = profile?.display_name
     ? profile.display_name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)
@@ -80,7 +89,7 @@ export default function ClientProfileScreen() {
       <ScrollView
         contentContainerStyle={[
           styles.content,
-          { paddingBottom: Platform.OS === 'web' ? 34 : insets.bottom + 24 },
+          { paddingBottom: Platform.OS === 'web' ? 80 : insets.bottom + 80 },
         ]}
         showsVerticalScrollIndicator={false}
       >
@@ -154,8 +163,48 @@ export default function ClientProfileScreen() {
           </View>
         </View>
 
+        {/* Info & Legal links */}
+        <View style={styles.section}>
+          <ThemedText variant="label" color={COLORS.textSecondary} style={styles.sectionTitle}>INFORMATION & LEGAL</ThemedText>
+          {INFO_LINKS.map((link, i) => (
+            <Pressable
+              key={link.path}
+              style={[styles.infoLink, i < INFO_LINKS.length - 1 && styles.infoLinkBorder]}
+              onPress={() => router.push(link.path as any)}
+            >
+              <View style={styles.infoLinkLeft}>
+                <View style={styles.infoLinkIcon}>
+                  <Feather name={link.icon as any} size={16} color={COLORS.accent} />
+                </View>
+                <ThemedText variant="body">{link.label}</ThemedText>
+              </View>
+              <Feather name="chevron-right" size={18} color={COLORS.textSecondary} />
+            </Pressable>
+          ))}
+        </View>
+
         <MysticButton onPress={handleSignOut} label="Sign Out" variant="danger" />
       </ScrollView>
+
+      {/* Sign Out Confirmation Modal */}
+      <Modal visible={showSignOutConfirm} transparent animationType="fade" onRequestClose={() => setShowSignOutConfirm(false)}>
+        <Pressable style={styles.modalOverlay} onPress={() => setShowSignOutConfirm(false)}>
+          <View style={[styles.confirmBox]}>
+            <LinearGradient colors={['#1A0A3A', '#0F0A1E']} style={StyleSheet.absoluteFill} />
+            <View style={[styles.confirmIconRing, { borderColor: '#EF4444' + '44' }]}>
+              <Feather name="log-out" size={28} color="#EF4444" />
+            </View>
+            <ThemedText variant="h2" style={{ marginTop: 16, textAlign: 'center' }}>Sign Out?</ThemedText>
+            <ThemedText variant="body" color={COLORS.textSecondary} style={{ textAlign: 'center', marginTop: 8, marginBottom: 24 }}>
+              You will be returned to the login screen.
+            </ThemedText>
+            <View style={styles.confirmButtons}>
+              <MysticButton onPress={() => setShowSignOutConfirm(false)} label="Cancel" variant="ghost" style={{ flex: 1 }} />
+              <MysticButton onPress={() => { setShowSignOutConfirm(false); signOut(); }} label="Sign Out" variant="danger" style={{ flex: 1 }} />
+            </View>
+          </View>
+        </Pressable>
+      </Modal>
 
       {/* Add Credits Modal */}
       <Modal visible={showAddCredits} transparent animationType="slide" onRequestClose={() => setShowAddCredits(false)}>
@@ -234,6 +283,13 @@ const styles = StyleSheet.create({
   section: { backgroundColor: COLORS.surface, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: COLORS.cardBorder },
   sectionTitle: { marginBottom: 12 },
   row: { flexDirection: 'row', alignItems: 'center' },
+  infoLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12 },
+  infoLinkBorder: { borderBottomWidth: 1, borderBottomColor: COLORS.border },
+  infoLinkLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  infoLinkIcon: {
+    width: 34, height: 34, borderRadius: 10,
+    backgroundColor: COLORS.accent + '22', alignItems: 'center', justifyContent: 'center',
+  },
   // Modal
   modalOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.6)' },
   modalContent: {
@@ -251,4 +307,13 @@ const styles = StyleSheet.create({
   },
   amountSelected: { borderColor: COLORS.gold, backgroundColor: COLORS.gold + '15' },
   modalActions: { width: '100%', gap: 10 },
+  confirmBox: {
+    margin: 32, borderRadius: 24, padding: 28, overflow: 'hidden',
+    alignItems: 'center', borderWidth: 1, borderColor: COLORS.cardBorder,
+  },
+  confirmIconRing: {
+    width: 64, height: 64, borderRadius: 32,
+    borderWidth: 1, alignItems: 'center', justifyContent: 'center',
+  },
+  confirmButtons: { flexDirection: 'row', gap: 12, width: '100%' },
 });
