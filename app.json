@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "extra": {
+      "eas": {
+        "projectId": "c734fc26-9098-4152-aea4-9c0fbddb0de2"
+      }
+    },
+    "android": {
+      "package": "com.drhym12.workspace"
+    }
+  }
+}
