@@ -51,7 +51,7 @@ export default function InfoScreen({ title, subtitle, icon, accentColor = COLORS
             {section.heading && (
               <ThemedText variant="h3" style={{ marginBottom: 10, color: accentColor }}>{section.heading}</ThemedText>
             )}
-            <ThemedText variant="body" color={COLORS.textMuted ?? COLORS.textSecondary} style={{ lineHeight: 24 }}>
+            <ThemedText variant="body" color={COLORS.textSecondary} style={{ lineHeight: 24 }}>
               {section.body}
             </ThemedText>
           </View>

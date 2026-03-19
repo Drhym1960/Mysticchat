@@ -1,5 +1,13 @@
 # Workspace
 
+## APK Build Status (MysticChat)
+All blockers resolved as of March 2026:
+- TypeScript: 0 errors (fixed NotificationBehavior, COLORS.textMuted, deleted (tabs) boilerplate)
+- expo-notifications: 0.32.16 (SDK 54 compatible, was 55.0.13)
+- react-native-keyboard-controller: 1.18.5 (SDK 54 compatible, was 1.21.0)
+- app.json: Android package `com.mysticchat.app`, versionCode 1, adaptiveIcon configured
+- eas.json: created with development/preview/production build profiles
+
 ## Overview
 
 pnpm workspace monorepo using TypeScript. Each package manages its own dependencies.
