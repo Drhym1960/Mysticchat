@@ -91,6 +91,45 @@ Generated Zod schemas from the OpenAPI spec (e.g. `HealthCheckResponse`). Used b
 
 Generated React Query hooks and fetch client from the OpenAPI spec (e.g. `useHealthCheck`, `healthCheck`).
 
+### `artifacts/mysticchat` (`@workspace/mysticchat`)
+
+**MysticChat** — Dark-themed dual-portal psychic services mobile app.
+
+- **Stack**: Expo SDK 54 + expo-router + Supabase (Auth/Postgres/RLS/Realtime) + Stripe PaymentSheet (stub) + Express API
+- **Theme**: Deep purple `#0F0A1E` background, violet/gold accents
+- **Port**: 21207
+
+**Client Portal** (`app/(client)/`):
+- `services/index.tsx` — Browse services, advisor FAAST status, free-reading banner
+- `services/[id].tsx` — Service detail: question, express toggle, live pricing picker, booking
+- `orders/index.tsx` — Order history list
+- `orders/[id].tsx` — Order detail with realtime status + video delivery
+- `messages/[orderId].tsx` — Threaded order messaging (realtime, inverted FlatList)
+- `live-chat/connecting.tsx` — Waiting room with pulse animation + 2-min timeout
+- `live-chat/[sessionId].tsx` — Live chat session with countdown timer (realtime)
+- `checkout.tsx` — Stripe PaymentIntent creation stub
+- `profile/index.tsx` — Client profile + free reading status
+
+**Advisor Portal** (`app/(legacy)/`):
+- `dashboard.tsx` — Order queue with filter tabs + realtime
+- `orders/[id].tsx` — Order management (status transitions, video URL delivery, cancel)
+- `messages/[orderId].tsx` — Re-exports client messages screen (role-aware)
+- `live-chat/index.tsx` — Live session queue (accept/decline), FAAST-gated
+- `live-chat/[sessionId].tsx` — Advisor chat session with end-session control
+- `profile.tsx` — Advisor profile + FAAST availability toggle
+
+**Shared infrastructure**:
+- `context/AuthContext.tsx` — Supabase auth + profile fetch + role-based routing
+- `lib/supabase.ts` — Typed Supabase client
+- `lib/api.ts` — Payment intent + notify-live-chat API helpers
+- `components/ui/` — ThemedText, MysticButton, MysticInput, ServiceCard, OrderCard, MessageBubble
+- `assets/` — service-live.png, service-video.png, service-reading.png, service-tarot.png, service-cleansing.png
+- `supabase-schema.sql` — Full schema (run in Supabase SQL editor to set up DB)
+
+**API Server routes** (`artifacts/api-server/src/routes/`):
+- `payments.ts` — `POST /api/create-payment-intent`, `POST /api/webhook` (Stripe)
+- `notifications.ts` — `POST /api/notify-live-chat`
+
 ### `scripts` (`@workspace/scripts`)
 
 Utility scripts package. Each script is a `.ts` file in `src/` with a corresponding npm script in `package.json`. Run scripts via `pnpm --filter @workspace/scripts run <script>`. Scripts can import any workspace package (e.g., `@workspace/db`) by adding it as a dependency in `scripts/package.json`.

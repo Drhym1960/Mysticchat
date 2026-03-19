@@ -1,0 +1,25 @@
+export const COLORS = {
+  background: '#0F0A1E',
+  surface: '#1A1130',
+  surface2: '#241848',
+  primary: '#7C3AED',
+  accent: '#8B5CF6',
+  gold: '#F59E0B',
+  text: '#F5F3FF',
+  textSecondary: '#A89EC4',
+  success: '#10B981',
+  error: '#EF4444',
+  warning: '#F59E0B',
+  border: '#2D1F4E',
+  inputBg: '#1A1130',
+  white: '#FFFFFF',
+  black: '#000000',
+  overlay: 'rgba(0,0,0,0.6)',
+  gradientStart: '#7C3AED',
+  gradientEnd: '#4C1D95',
+  goldGradientStart: '#F59E0B',
+  goldGradientEnd: '#D97706',
+  cardBorder: 'rgba(124,58,237,0.3)',
+};
+
+export default COLORS;

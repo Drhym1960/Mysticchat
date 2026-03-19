@@ -1,0 +1,204 @@
+// Advisor live chat screen — re-uses client session screen with advisor controls
+import React, { useEffect, useState, useRef } from 'react';
+import {
+  View, StyleSheet, FlatList, TextInput, Pressable, Alert,
+} from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { LinearGradient } from 'expo-linear-gradient';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Feather } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+
+import { useAuth } from '@/context/AuthContext';
+import { supabase } from '@/lib/supabase';
+import { COLORS } from '@/constants/colors';
+import ThemedText from '@/components/ui/ThemedText';
+import MessageBubble from '@/components/ui/MessageBubble';
+import MysticButton from '@/components/ui/MysticButton';
+
+interface Message {
+  id: string;
+  session_id: string;
+  sender_role: 'client' | 'legacy';
+  message_text: string;
+  created_at: string;
+}
+
+export default function AdvisorLiveChatScreen() {
+  const { sessionId } = useLocalSearchParams<{ sessionId: string }>();
+  const { profile } = useAuth();
+  const insets = useSafeAreaInsets();
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
+  const [endsAt, setEndsAt] = useState<Date | null>(null);
+  const [timeLeft, setTimeLeft] = useState(0);
+  const [sessionEnded, setSessionEnded] = useState(false);
+  const inputRef = useRef<TextInput>(null);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    const load = async () => {
+      const [{ data: msgs }, { data: sess }] = await Promise.all([
+        supabase.from('live_chat_messages').select('*').eq('session_id', sessionId).order('created_at', { ascending: false }),
+        supabase.from('live_chat_sessions').select('ends_at, status').eq('id', sessionId).single(),
+      ]);
+      if (msgs) setMessages(msgs);
+      if (sess?.ends_at) {
+        const end = new Date(sess.ends_at);
+        setEndsAt(end);
+        setTimeLeft(Math.max(0, Math.floor((end.getTime() - Date.now()) / 1000)));
+      }
+      if (sess?.status === 'ended') setSessionEnded(true);
+    };
+    load();
+
+    const msgChannel = supabase
+      .channel(`advisor-live-${sessionId}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'live_chat_messages', filter: `session_id=eq.${sessionId}` }, (payload) => {
+        setMessages(prev => [payload.new as Message, ...prev]);
+      })
+      .subscribe();
+
+    return () => { supabase.removeChannel(msgChannel); timerRef.current && clearInterval(timerRef.current); };
+  }, [sessionId]);
+
+  useEffect(() => {
+    if (!endsAt) return;
+    timerRef.current = setInterval(() => {
+      const left = Math.max(0, Math.floor((endsAt.getTime() - Date.now()) / 1000));
+      setTimeLeft(left);
+      if (left === 0) { clearInterval(timerRef.current!); setSessionEnded(true); }
+    }, 1000);
+    return () => { timerRef.current && clearInterval(timerRef.current!); };
+  }, [endsAt]);
+
+  const handleSend = async () => {
+    if (!text.trim() || sending || sessionEnded) return;
+    const msg = text.trim();
+    setText('');
+    setSending(true);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    try {
+      await supabase.from('live_chat_messages').insert({
+        session_id: sessionId,
+        sender_role: 'legacy',
+        message_text: msg,
+      });
+    } finally {
+      setSending(false);
+      inputRef.current?.focus();
+    }
+  };
+
+  const endSession = async () => {
+    Alert.alert('End Session', 'End this live chat session now?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'End Session',
+        style: 'destructive',
+        onPress: async () => {
+          await supabase.from('live_chat_sessions').update({ status: 'ended' }).eq('id', sessionId);
+          setSessionEnded(true);
+          router.back();
+        },
+      },
+    ]);
+  };
+
+  const mins = Math.floor(timeLeft / 60);
+  const secs = timeLeft % 60;
+  const urgency = timeLeft < 60;
+
+  return (
+    <View style={[styles.container, { backgroundColor: COLORS.background }]}>
+      <LinearGradient colors={[COLORS.background, COLORS.surface]} style={StyleSheet.absoluteFill} />
+
+      <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
+        <Pressable onPress={() => router.back()} style={styles.backBtn}>
+          <Feather name="arrow-left" size={22} color={COLORS.text} />
+        </Pressable>
+        <View style={{ flex: 1, alignItems: 'center' }}>
+          <ThemedText variant="h3">Live Session</ThemedText>
+          {endsAt && !sessionEnded && (
+            <View style={[styles.timer, { borderColor: urgency ? COLORS.error + '88' : COLORS.gold + '88' }]}>
+              <Feather name="clock" size={12} color={urgency ? COLORS.error : COLORS.gold} />
+              <ThemedText variant="caption" style={{ color: urgency ? COLORS.error : COLORS.gold, fontFamily: 'Inter_700Bold', marginLeft: 4 }}>
+                {String(mins).padStart(2, '0')}:{String(secs).padStart(2, '0')}
+              </ThemedText>
+            </View>
+          )}
+        </View>
+        {!sessionEnded && (
+          <Pressable onPress={endSession} style={styles.endBtn}>
+            <Feather name="x-circle" size={22} color={COLORS.error} />
+          </Pressable>
+        )}
+      </View>
+
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={0}>
+        <FlatList
+          data={messages}
+          keyExtractor={(item) => item.id}
+          inverted
+          renderItem={({ item }) => (
+            <MessageBubble
+              text={item.message_text}
+              senderRole={item.sender_role}
+              createdAt={item.created_at}
+              isOwn={item.sender_role === 'legacy'}
+            />
+          )}
+          contentContainerStyle={{ paddingVertical: 12 }}
+          keyboardDismissMode="interactive"
+          keyboardShouldPersistTaps="handled"
+        />
+
+        {sessionEnded ? (
+          <View style={[styles.endedBanner, { paddingBottom: insets.bottom + 8 }]}>
+            <ThemedText variant="body" color={COLORS.textSecondary} style={{ textAlign: 'center' }}>Session ended</ThemedText>
+          </View>
+        ) : (
+          <View style={[styles.inputBar, { paddingBottom: insets.bottom + 8 }]}>
+            <View style={styles.inputRow}>
+              <TextInput
+                ref={inputRef}
+                value={text}
+                onChangeText={setText}
+                placeholder="Reply to client..."
+                placeholderTextColor={COLORS.textSecondary}
+                style={styles.textInput}
+                multiline
+                maxLength={500}
+              />
+              <Pressable
+                onPress={handleSend}
+                disabled={!text.trim() || sending}
+                style={({ pressed }) => [styles.sendBtn, { opacity: pressed || !text.trim() ? 0.5 : 1 }]}
+              >
+                <LinearGradient colors={[COLORS.gold, '#D97706']} style={styles.sendGradient}>
+                  <Feather name="send" size={18} color={COLORS.black} />
+                </LinearGradient>
+              </Pressable>
+            </View>
+          </View>
+        )}
+      </KeyboardAvoidingView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: COLORS.border, gap: 8 },
+  backBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  endBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  timer: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, borderWidth: 1, marginTop: 2 },
+  inputBar: { borderTopWidth: 1, borderTopColor: COLORS.border, backgroundColor: COLORS.surface, paddingTop: 8, paddingHorizontal: 12 },
+  inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+  textInput: { flex: 1, backgroundColor: COLORS.surface2, borderRadius: 20, paddingHorizontal: 16, paddingVertical: 10, color: COLORS.text, fontFamily: 'Inter_400Regular', fontSize: 15, maxHeight: 100, borderWidth: 1, borderColor: COLORS.border },
+  sendBtn: { marginBottom: 2 },
+  sendGradient: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
+  endedBanner: { borderTopWidth: 1, borderTopColor: COLORS.border, padding: 16, backgroundColor: COLORS.surface },
+});
