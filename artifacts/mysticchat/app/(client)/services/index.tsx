@@ -15,11 +15,11 @@ import ThemedText from '@/components/ui/ThemedText';
 import ServiceCard from '@/components/ui/ServiceCard';
 
 const SERVICE_IMAGES: Record<string, any> = {
-  'live-reading': require('@/assets/service-live.png'),
-  'video-reading': require('@/assets/service-video.png'),
   'psychic-reading': require('@/assets/service-reading.png'),
   'tarot-reading': require('@/assets/service-tarot.png'),
-  'spiritual-cleansing': require('@/assets/service-cleansing.png'),
+  'telepathy-mind-reading': require('@/assets/service-cleansing.png'),
+  'love-chat': require('@/assets/service-live.png'),
+  'broom-video-reading': require('@/assets/service-video.png'),
 };
 
 interface Service {

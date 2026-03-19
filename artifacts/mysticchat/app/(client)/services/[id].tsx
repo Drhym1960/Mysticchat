@@ -14,6 +14,10 @@ import { COLORS } from '@/constants/colors';
 import ThemedText from '@/components/ui/ThemedText';
 import MysticButton from '@/components/ui/MysticButton';
 
+const EXPRESS_FEE = 10;
+const STANDARD_HOURS = 15;
+const EXPRESS_MINUTES = 59;
+
 interface Service {
   id: string;
   slug: string;
@@ -71,12 +75,16 @@ export default function ServiceDetailScreen() {
     );
   }
 
-  const expressFee = expressSelected ? service.base_price * 0.5 : 0;
+  const expressFee = expressSelected ? EXPRESS_FEE : 0;
   const totalPrice = service.type === 'live'
     ? (selectedMinutes?.price ?? 0)
     : service.base_price + expressFee;
   const isFree = freeAvailable && service.type === 'order';
   const finalPrice = isFree ? 0 : totalPrice;
+
+  const deliveryLabel = expressSelected
+    ? `Delivered in ${EXPRESS_MINUTES} minutes`
+    : `Delivered within ${STANDARD_HOURS} hours`;
 
   const handleBook = async () => {
     if (service.type !== 'live' && !question.trim()) {
@@ -85,8 +93,12 @@ export default function ServiceDetailScreen() {
     }
     setBooking(true);
     try {
+      const now = new Date();
+      const dueAt = expressSelected
+        ? new Date(now.getTime() + EXPRESS_MINUTES * 60 * 1000)
+        : new Date(now.getTime() + STANDARD_HOURS * 60 * 60 * 1000);
+
       if (service.type === 'live') {
-        // Create live chat session
         const { data: sess, error } = await supabase
           .from('live_chat_sessions')
           .insert({
@@ -105,7 +117,6 @@ export default function ServiceDetailScreen() {
           router.push({ pathname: '/(client)/live-chat/connecting', params: { sessionId: sess.id } });
         }
       } else {
-        // Create order
         const { data: order, error } = await supabase
           .from('orders')
           .insert({
@@ -118,6 +129,7 @@ export default function ServiceDetailScreen() {
             total_price: finalPrice,
             express_selected: expressSelected,
             paid: isFree,
+            due_at: dueAt.toISOString(),
           })
           .select()
           .single();
@@ -148,7 +160,6 @@ export default function ServiceDetailScreen() {
         ]}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Back */}
         <Feather
           name="arrow-left"
           size={24}
@@ -171,7 +182,7 @@ export default function ServiceDetailScreen() {
           </View>
           <ThemedText variant="h2" style={{ textAlign: 'center', marginTop: 12 }}>{service.title}</ThemedText>
           {service.description && (
-            <ThemedText variant="body" color={COLORS.textSecondary} style={{ textAlign: 'center', marginTop: 8 }}>
+            <ThemedText variant="body" color={COLORS.textSecondary} style={{ textAlign: 'center', marginTop: 8, lineHeight: 22 }}>
               {service.description}
             </ThemedText>
           )}
@@ -235,16 +246,16 @@ export default function ServiceDetailScreen() {
         )}
 
         {/* Express option */}
-        {service.type === 'order' && !isFree && (
+        {service.type !== 'live' && !isFree && (
           <View style={styles.section}>
             <View style={styles.expressRow}>
               <View style={{ flex: 1 }}>
                 <View style={styles.expressHeader}>
                   <Feather name="zap" size={16} color={COLORS.gold} />
-                  <ThemedText variant="h3" style={{ marginLeft: 6 }}>Express Reading</ThemedText>
+                  <ThemedText variant="h3" style={{ marginLeft: 6 }}>Express Delivery</ThemedText>
                 </View>
                 <ThemedText variant="bodySmall" color={COLORS.textSecondary} style={{ marginTop: 2 }}>
-                  +50% surcharge — priority fulfillment
+                  +$10.00 — delivered in {EXPRESS_MINUTES} minutes
                 </ThemedText>
               </View>
               <Switch
@@ -257,9 +268,27 @@ export default function ServiceDetailScreen() {
           </View>
         )}
 
+        {/* Delivery window */}
+        {service.type !== 'live' && (
+          <View style={styles.deliveryBanner}>
+            <Feather
+              name={expressSelected ? 'zap' : 'clock'}
+              size={15}
+              color={expressSelected ? COLORS.gold : COLORS.textSecondary}
+            />
+            <ThemedText
+              variant="bodySmall"
+              color={expressSelected ? COLORS.gold : COLORS.textSecondary}
+              style={{ marginLeft: 8, fontFamily: 'Inter_500Medium' }}
+            >
+              {deliveryLabel}
+            </ThemedText>
+          </View>
+        )}
+
         {/* Price summary */}
         <View style={styles.priceSummary}>
-          {service.type === 'order' && !isFree && expressFee > 0 && (
+          {service.type !== 'live' && (
             <View style={styles.priceRow}>
               <ThemedText variant="body" color={COLORS.textSecondary}>Base price</ThemedText>
               <ThemedText variant="body">${service.base_price.toFixed(2)}</ThemedText>
@@ -271,7 +300,7 @@ export default function ServiceDetailScreen() {
               <ThemedText variant="body" color={COLORS.gold}>+${expressFee.toFixed(2)}</ThemedText>
             </View>
           )}
-          <View style={[styles.priceRow, { borderTopWidth: 1, borderTopColor: COLORS.border, paddingTop: 12 }]}>
+          <View style={[styles.priceRow, { borderTopWidth: 1, borderTopColor: COLORS.border, paddingTop: 12, marginTop: 2 }]}>
             <ThemedText variant="h3">Total</ThemedText>
             {isFree ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -334,11 +363,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.cardBorder,
   },
-  pricingGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
+  pricingGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   pricingOption: {
     flex: 1,
     minWidth: '28%',
@@ -349,10 +374,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.border,
   },
-  pricingSelected: {
-    borderColor: COLORS.accent,
-    backgroundColor: COLORS.primary + '22',
-  },
+  pricingSelected: { borderColor: COLORS.accent, backgroundColor: COLORS.primary + '22' },
   questionInput: {
     backgroundColor: COLORS.surface2,
     borderWidth: 1,
@@ -365,14 +387,17 @@ const styles = StyleSheet.create({
     minHeight: 120,
     textAlignVertical: 'top',
   },
-  expressRow: {
+  expressRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  expressHeader: { flexDirection: 'row', alignItems: 'center' },
+  deliveryBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-  },
-  expressHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    backgroundColor: COLORS.surface,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: COLORS.border,
   },
   priceSummary: {
     backgroundColor: COLORS.surface,
@@ -382,9 +407,5 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.cardBorder,
   },
-  priceRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
+  priceRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
 });
