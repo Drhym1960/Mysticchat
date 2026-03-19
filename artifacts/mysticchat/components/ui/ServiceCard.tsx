@@ -8,22 +8,30 @@ import { Feather } from '@expo/vector-icons';
 
 interface ServiceCardProps {
   title: string;
-  description: string | null;
+  shortPreview: string;
   basePrice: number;
+  priceLabel?: string;
   type: 'order' | 'live' | 'video';
-  image?: ImageSourcePropType;
+  thumbnail?: ImageSourcePropType;
+  cardGradient?: [string, string];
   onPress: () => void;
   freeAvailable?: boolean;
 }
 
-const typeConfig = {
-  order: { icon: 'star' as const, label: 'Reading', color: COLORS.accent },
-  live: { icon: 'message-circle' as const, label: 'Live Chat', color: '#10B981' },
-  video: { icon: 'video' as const, label: 'Video', color: COLORS.gold },
-};
-
-export default function ServiceCard({ title, description, basePrice, type, image, onPress, freeAvailable }: ServiceCardProps) {
-  const config = typeConfig[type];
+export default function ServiceCard({
+  title,
+  shortPreview,
+  basePrice,
+  priceLabel,
+  type,
+  thumbnail,
+  cardGradient = ['#1A0A3A', '#2D1260'],
+  onPress,
+  freeAvailable,
+}: ServiceCardProps) {
+  const displayPrice = freeAvailable && type === 'order'
+    ? 'FREE'
+    : priceLabel ?? `From $${basePrice.toFixed(2)}${type === 'live' ? '/5min' : ''}`;
 
   return (
     <Pressable
@@ -31,162 +39,126 @@ export default function ServiceCard({ title, description, basePrice, type, image
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         onPress();
       }}
-      style={({ pressed }) => [styles.card, { opacity: pressed ? 0.9 : 1 }]}
+      style={({ pressed }) => [styles.card, { opacity: pressed ? 0.88 : 1 }]}
     >
-      <View style={styles.imageContainer}>
-        {image ? (
-          /*
-           * Anchor image to top so faces/subjects are always visible.
-           * The image extends beyond the container height and is clipped
-           * by the card's overflow:hidden. This prevents the default
-           * center-crop that cuts off faces in portrait photos.
-           */
-          <Image
-            source={image}
-            style={styles.image}
-            resizeMode="cover"
-          />
-        ) : (
-          <View style={[styles.imagePlaceholder, { backgroundColor: COLORS.surface2 }]}>
-            <Feather name={config.icon} size={32} color={COLORS.accent} />
-          </View>
-        )}
-
-        {/* Gradient fades from transparent at top to dark at bottom */}
-        <LinearGradient
-          colors={['rgba(15,10,30,0.1)', 'rgba(15,10,30,0.75)']}
-          locations={[0.4, 1]}
-          style={StyleSheet.absoluteFill}
-        />
-
-        {freeAvailable && (
-          <View style={styles.freeBadge}>
-            <ThemedText variant="caption" style={{ color: COLORS.black, fontFamily: 'Inter_700Bold' }}>
-              FREE
-            </ThemedText>
-          </View>
-        )}
-
-        <View style={[styles.typeBadge, { backgroundColor: config.color + '33', borderColor: config.color + '66' }]}>
-          <Feather name={config.icon} size={11} color={config.color} />
-          <ThemedText variant="caption" style={{ color: config.color, fontFamily: 'Inter_600SemiBold', marginLeft: 3 }}>
-            {config.label}
-          </ThemedText>
-        </View>
-
-        {/* Title overlay at bottom of image */}
-        <View style={styles.imageFooter}>
-          <ThemedText variant="h3" numberOfLines={1} style={styles.imageTitle}>{title}</ThemedText>
-          <ThemedText style={styles.imagePrice}>${basePrice.toFixed(2)}</ThemedText>
-        </View>
-      </View>
-
-      {description && (
-        <View style={styles.content}>
-          <ThemedText variant="bodySmall" color={COLORS.textSecondary} numberOfLines={2}>
-            {description}
-          </ThemedText>
-          <View style={styles.footer}>
-            <View style={styles.arrowBadge}>
-              <Feather name="arrow-right" size={14} color={COLORS.accent} />
+      <LinearGradient colors={cardGradient} style={styles.gradient}>
+        {/* Left thumbnail */}
+        <View style={styles.thumbnailContainer}>
+          {thumbnail ? (
+            <Image source={thumbnail} style={styles.thumbnail} resizeMode="cover" />
+          ) : (
+            <View style={styles.thumbnailPlaceholder}>
+              <Feather
+                name={type === 'live' ? 'message-circle' : type === 'video' ? 'video' : 'star'}
+                size={28}
+                color={COLORS.accent}
+              />
             </View>
-          </View>
+          )}
         </View>
-      )}
+
+        {/* Middle: title + preview + price */}
+        <View style={styles.textBlock}>
+          <View style={styles.titleRow}>
+            <ThemedText style={styles.title} numberOfLines={1}>{title}</ThemedText>
+            {freeAvailable && type === 'order' && (
+              <View style={styles.freeBadge}>
+                <ThemedText style={styles.freeBadgeText}>FREE</ThemedText>
+              </View>
+            )}
+          </View>
+          <ThemedText style={styles.preview} numberOfLines={2}>{shortPreview}</ThemedText>
+          <ThemedText style={styles.price}>{displayPrice}</ThemedText>
+        </View>
+
+        {/* Right arrow */}
+        <View style={styles.arrowButton}>
+          <Feather name="arrow-right" size={16} color={COLORS.text} />
+        </View>
+      </LinearGradient>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: COLORS.surface,
-    borderRadius: 18,
+    borderRadius: 16,
     overflow: 'hidden',
+    marginBottom: 14,
     borderWidth: 1,
-    borderColor: COLORS.cardBorder,
-    marginBottom: 16,
+    borderColor: 'rgba(255,255,255,0.08)',
   },
-  imageContainer: {
-    height: 220,
-    position: 'relative',
-    overflow: 'hidden',
-  },
-  image: {
-    /*
-     * Position from top: 0 so the subject's face/head is always shown.
-     * Width fills the card; height is large enough that the image fills
-     * the container from the top down without centering.
-     */
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 400,
-  },
-  imagePlaceholder: {
-    width: '100%',
-    height: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  typeBadge: {
-    position: 'absolute',
-    top: 12,
-    left: 12,
+  gradient: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 20,
-    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 14,
+    gap: 14,
+  },
+  thumbnailContainer: {
+    width: 64,
+    height: 64,
+    borderRadius: 14,
+    overflow: 'hidden',
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    flexShrink: 0,
+  },
+  thumbnail: {
+    width: 64,
+    height: 64,
+  },
+  thumbnailPlaceholder: {
+    width: 64,
+    height: 64,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.08)',
+  },
+  textBlock: {
+    flex: 1,
+    gap: 3,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  title: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 16,
+    color: '#FFFFFF',
+    flex: 1,
   },
   freeBadge: {
-    position: 'absolute',
-    top: 12,
-    right: 12,
     backgroundColor: COLORS.gold,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 20,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
   },
-  imageFooter: {
-    position: 'absolute',
-    bottom: 12,
-    left: 14,
-    right: 14,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-end',
-  },
-  imageTitle: {
-    flex: 1,
+  freeBadgeText: {
     fontFamily: 'Inter_700Bold',
-    fontSize: 17,
-    color: '#FFFFFF',
+    fontSize: 10,
+    color: '#000',
   },
-  imagePrice: {
+  preview: {
+    fontFamily: 'Inter_400Regular',
+    fontSize: 12,
+    color: 'rgba(255,255,255,0.65)',
+    lineHeight: 17,
+  },
+  price: {
+    fontFamily: 'Inter_700Bold',
+    fontSize: 14,
     color: COLORS.gold,
-    fontFamily: 'Inter_700Bold',
-    fontSize: 17,
-    marginLeft: 8,
+    marginTop: 2,
   },
-  content: {
-    paddingHorizontal: 14,
-    paddingTop: 10,
-    paddingBottom: 12,
-    gap: 6,
-  },
-  footer: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-  },
-  arrowBadge: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: COLORS.surface2,
+  arrowButton: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255,255,255,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
 });

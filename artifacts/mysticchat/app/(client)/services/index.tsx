@@ -13,21 +13,7 @@ import { supabase } from '@/lib/supabase';
 import { COLORS } from '@/constants/colors';
 import ThemedText from '@/components/ui/ThemedText';
 import ServiceCard from '@/components/ui/ServiceCard';
-
-const SERVICE_IMAGES_BY_SLUG: Record<string, any> = {
-  'psychic-reading': require('@/assets/service-reading.png'),
-  'tarot-reading': require('@/assets/service-tarot.png'),
-  'telepathy-mind-reading': require('@/assets/service-cleansing.png'),
-  'love-chat': require('@/assets/service-live.png'),
-  'live-chat': require('@/assets/service-live.png'),
-  'broom-video-reading': require('@/assets/service-video.png'),
-};
-
-const SERVICE_IMAGES_BY_TYPE: Record<string, any> = {
-  'live': require('@/assets/service-live.png'),
-  'video': require('@/assets/service-video.png'),
-  'order': require('@/assets/service-reading.png'),
-};
+import { getServiceLocalData } from '@/constants/servicesData';
 
 interface Service {
   id: string;
@@ -69,10 +55,6 @@ export default function ServicesScreen() {
 
   const onRefresh = () => { setRefreshing(true); loadData(); };
 
-  const getImageForService = (service: Service) => {
-    return SERVICE_IMAGES_BY_SLUG[service.slug] ?? SERVICE_IMAGES_BY_TYPE[service.type] ?? undefined;
-  };
-
   const topPad = Platform.OS === 'web' ? 67 : insets.top;
 
   return (
@@ -85,7 +67,7 @@ export default function ServicesScreen() {
       {/* Header */}
       <View style={styles.header}>
         <View>
-          <ThemedText variant="h2">Services</ThemedText>
+          <ThemedText variant="h2">MysticChat</ThemedText>
           <ThemedText variant="bodySmall" color={COLORS.textSecondary}>
             Choose your reading
           </ThemedText>
@@ -133,23 +115,27 @@ export default function ServicesScreen() {
               </ThemedText>
             </View>
           ) : (
-            services.map((service) => (
-              <ServiceCard
-                key={service.id}
-                title={service.title}
-                description={service.description}
-                basePrice={service.base_price}
-                type={service.type}
-                image={getImageForService(service)}
-                freeAvailable={freeAvailable && service.type === 'order'}
-                onPress={() => {
-                  if (service.type === 'live' && !advisorStatus?.advisor_available) {
-                    return;
-                  }
-                  router.push({ pathname: '/(client)/services/[id]', params: { id: service.id } });
-                }}
-              />
-            ))
+            services.map((service) => {
+              const local = getServiceLocalData(service.slug);
+              return (
+                <ServiceCard
+                  key={service.id}
+                  title={service.title}
+                  shortPreview={local?.shortPreview ?? (service.description ? service.description.slice(0, 110) + '...' : '')}
+                  basePrice={service.base_price}
+                  type={service.type}
+                  thumbnail={local?.thumbnail}
+                  cardGradient={local?.cardGradient}
+                  freeAvailable={freeAvailable && service.type === 'order'}
+                  onPress={() => {
+                    if (service.type === 'live' && !advisorStatus?.advisor_available) {
+                      return;
+                    }
+                    router.push({ pathname: '/(client)/services/[id]', params: { id: service.id } });
+                  }}
+                />
+              );
+            })
           )}
           <View style={{ height: Platform.OS === 'web' ? 34 : insets.bottom + 16 }} />
         </ScrollView>
@@ -194,8 +180,8 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   list: {
-    paddingHorizontal: 20,
-    paddingTop: 4,
+    paddingHorizontal: 16,
+    paddingTop: 8,
   },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   empty: { alignItems: 'center', paddingTop: 60 },

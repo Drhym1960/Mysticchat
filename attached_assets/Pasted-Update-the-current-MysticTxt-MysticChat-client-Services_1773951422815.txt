@@ -1,0 +1,47 @@
+Update the current MysticTxt/MysticChat client “Services” screen to match the exact service-card style shown in the screenshot.
+1) Service card layout (exact)
+Each service card must have:
+Left icon area (the red-circled spot) showing a rounded-square thumbnail image (not an icon glyph).
+Title, short preview line, and price line.
+Right-side arrow button.
+Replace the current vector icons with real thumbnail images for:
+Psychic Reading
+Tarot Reading
+Telepathy Mind Reading
+Broom Reading
+Live Chat
+2) Image size requirements (red-circled thumbnail)
+Implement the thumbnail as a square so it looks clean in the rounded container.
+Use these specs:
+Render size in UI: 56 × 56 dp (mobile) inside a rounded container.
+Actual image file size to upload: 256 × 256 px (recommended), JPG/PNG.
+Fallback acceptable: 128 × 128 px minimum.
+Use resizeMode="cover" and borderRadius to match the rounded-square look.
+Add a subtle overlay or background behind the image like the sample (optional, but match the style).
+3) Full image on details screen (tap to open)
+When a client taps a service card:
+Navigate to the service detail screen.
+At the top of the detail screen show the full service image (hero image).
+Hero image ratio: 16:9 or 4:3 works best.
+Recommended upload size: 1200 × 675 px (16:9) or 1080 × 810 px (4:3).
+Display the full image first, then show the service title, price, delivery options (if any), and the full description text below.
+Ensure the image is not cropped badly: resizeMode="cover" for hero, with safe padding.
+4) Service descriptions (text rules)
+Each service must have a 140-word description stored and displayed in full on the details screen:
+Psychic Reading — 140 words
+Tarot Reading — 140 words
+Telepathy Reading — 140 words
+Broom Reading — 140 words
+Live Chat — 140 words
+On the service card list view, show only a short preview (e.g., first 80–120 characters + “…”) but the details screen shows the full 140-word text.
+5) Data model / mapping (no SQL required)
+Ensure each service has fields like:
+id, name, price, shortPreview, description, thumbnailImage, heroImage
+Map each service card thumbnail to the correct service.
+The detail screen must read from the same service object so the card → detail page always matches.
+6) Implementation notes
+Use local assets initially (/assets/services/*.jpg) and ensure they bundle correctly for Android builds.
+If remote images are used later, support both local and URL sources.
+Confirm all five cards display thumbnails properly on different screen sizes (small + large phones).
+Keep spacing consistent with the screenshot (thumbnail left, text center-left, arrow right).
+Deliverable: Services list UI updated to the exact style + detail pages showing hero image at top + full 140-word descriptions below.

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   View, StyleSheet, ScrollView, Switch, TextInput,
-  Alert, ActivityIndicator,
+  Alert, ActivityIndicator, Image,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -13,6 +13,7 @@ import { supabase } from '@/lib/supabase';
 import { COLORS } from '@/constants/colors';
 import ThemedText from '@/components/ui/ThemedText';
 import MysticButton from '@/components/ui/MysticButton';
+import { getServiceLocalData } from '@/constants/servicesData';
 
 const EXPRESS_FEE = 10;
 const STANDARD_HOURS = 15;
@@ -75,6 +76,7 @@ export default function ServiceDetailScreen() {
     );
   }
 
+  const local = getServiceLocalData(service.slug);
   const expressFee = expressSelected ? EXPRESS_FEE : 0;
   const totalPrice = service.type === 'live'
     ? (selectedMinutes?.price ?? 0)
@@ -154,47 +156,53 @@ export default function ServiceDetailScreen() {
         style={StyleSheet.absoluteFill}
       />
       <ScrollView
-        contentContainerStyle={[
-          styles.container,
-          { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 32 },
-        ]}
+        contentContainerStyle={[styles.container, { paddingBottom: insets.bottom + 32 }]}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
-        <Feather
-          name="arrow-left"
-          size={24}
-          color={COLORS.text}
-          onPress={() => router.back()}
-          style={{ marginBottom: 16 }}
-        />
-
-        {/* Service header */}
-        <LinearGradient
-          colors={['#2D1B69', '#1A0E3A']}
-          style={styles.serviceHeader}
-        >
-          <View style={[styles.typeIcon, { backgroundColor: COLORS.primary + '33' }]}>
-            <Feather
-              name={service.type === 'live' ? 'message-circle' : service.type === 'video' ? 'video' : 'star'}
-              size={28}
-              color={COLORS.accent}
-            />
-          </View>
-          <ThemedText variant="h2" style={{ textAlign: 'center', marginTop: 12 }}>{service.title}</ThemedText>
-          {service.description && (
-            <ThemedText variant="body" color={COLORS.textSecondary} style={{ textAlign: 'center', marginTop: 8, lineHeight: 22 }}>
-              {service.description}
-            </ThemedText>
+        {/* Hero image */}
+        <View style={styles.heroWrapper}>
+          {local?.hero ? (
+            <Image source={local.hero} style={styles.heroImage} resizeMode="cover" />
+          ) : (
+            <LinearGradient colors={['#2D1B69', '#1A0E3A']} style={styles.heroPlaceholder}>
+              <Feather
+                name={service.type === 'live' ? 'message-circle' : service.type === 'video' ? 'video' : 'star'}
+                size={48}
+                color={COLORS.accent}
+              />
+            </LinearGradient>
           )}
+          {/* Dark fade at bottom of hero */}
+          <LinearGradient
+            colors={['transparent', COLORS.background]}
+            style={styles.heroFade}
+          />
+          {/* Back button */}
+          <View style={[styles.backBtn, { top: insets.top + 12 }]}>
+            <Feather name="arrow-left" size={22} color={COLORS.text} onPress={() => router.back()} />
+          </View>
           {isFree && (
             <View style={styles.freePill}>
-              <Feather name="gift" size={14} color={COLORS.gold} />
-              <ThemedText variant="bodySmall" style={{ color: COLORS.gold, fontFamily: 'Inter_600SemiBold', marginLeft: 6 }}>
+              <Feather name="gift" size={13} color={COLORS.gold} />
+              <ThemedText style={{ color: COLORS.gold, fontFamily: 'Inter_600SemiBold', marginLeft: 5, fontSize: 13 }}>
                 Your FREE reading!
               </ThemedText>
             </View>
           )}
-        </LinearGradient>
+        </View>
+
+        {/* Title + full description */}
+        <View style={styles.titleBlock}>
+          <ThemedText variant="h2">{service.title}</ThemedText>
+          <ThemedText
+            variant="body"
+            color={COLORS.textSecondary}
+            style={{ marginTop: 10, lineHeight: 24 }}
+          >
+            {local?.fullDescription ?? service.description ?? ''}
+          </ThemedText>
+        </View>
 
         {/* Live chat pricing */}
         {service.type === 'live' && livePricing.length > 0 && (
@@ -330,31 +338,55 @@ export default function ServiceDetailScreen() {
 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  container: { paddingHorizontal: 20, gap: 20 },
-  serviceHeader: {
-    borderRadius: 20,
-    padding: 24,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: COLORS.cardBorder,
+  container: { gap: 16 },
+  heroWrapper: {
+    height: 320,
+    position: 'relative',
+    overflow: 'hidden',
   },
-  typeIcon: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+  heroImage: {
+    width: '100%',
+    height: '100%',
+  },
+  heroPlaceholder: {
+    width: '100%',
+    height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroFade: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: 100,
+  },
+  backBtn: {
+    position: 'absolute',
+    left: 16,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(0,0,0,0.45)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   freePill: {
+    position: 'absolute',
+    bottom: 16,
+    left: 16,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.gold + '22',
+    backgroundColor: 'rgba(0,0,0,0.6)',
     borderWidth: 1,
-    borderColor: COLORS.gold + '55',
+    borderColor: COLORS.gold + '88',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 20,
-    marginTop: 12,
+  },
+  titleBlock: {
+    paddingHorizontal: 20,
+    paddingTop: 4,
   },
   section: {
     backgroundColor: COLORS.surface,
@@ -362,6 +394,7 @@ const styles = StyleSheet.create({
     padding: 16,
     borderWidth: 1,
     borderColor: COLORS.cardBorder,
+    marginHorizontal: 16,
   },
   pricingGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   pricingOption: {
@@ -398,6 +431,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderWidth: 1,
     borderColor: COLORS.border,
+    marginHorizontal: 16,
   },
   priceSummary: {
     backgroundColor: COLORS.surface,
@@ -406,6 +440,7 @@ const styles = StyleSheet.create({
     gap: 10,
     borderWidth: 1,
     borderColor: COLORS.cardBorder,
+    marginHorizontal: 16,
   },
   priceRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
 });
