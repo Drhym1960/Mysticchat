@@ -42,10 +42,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .eq('id', userId)
       .single();
     if (error) {
-      console.error('Profile fetch error:', error);
-      return null;
+      console.error('Profile fetch error:', error.message, error.code);
     }
-    return data as Profile;
+    return (data as Profile) ?? null;
   };
 
   const refreshProfile = async () => {

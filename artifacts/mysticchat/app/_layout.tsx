@@ -26,19 +26,23 @@ const queryClient = new QueryClient({
 });
 
 function RootLayoutNav() {
-  const { session, profile, loading } = useAuth();
+  const { session, profile, loading, user } = useAuth();
 
   useEffect(() => {
     if (!loading) {
       if (!session) {
         router.replace('/auth/login');
-      } else if (profile?.role === 'legacy') {
-        router.replace('/(legacy)/dashboard');
-      } else if (profile?.role === 'client') {
-        router.replace('/(client)/services');
+      } else {
+        // Use profile role, or fall back to user metadata role if profile fetch failed
+        const role = profile?.role ?? (user?.user_metadata?.role as string | undefined);
+        if (role === 'legacy') {
+          router.replace('/(legacy)/dashboard');
+        } else if (role === 'client' || !role) {
+          router.replace('/(client)/services');
+        }
       }
     }
-  }, [session, profile, loading]);
+  }, [session, profile, loading, user]);
 
   return (
     <Stack
