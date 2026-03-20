@@ -38,12 +38,24 @@ export default function LegacyLayout() {
       <Tabs.Screen
         name="dashboard"
         options={{
-          title: 'Dashboard',
+          title: 'Orders',
           tabBarIcon: ({ color }) => <Feather name="inbox" size={22} color={color} />,
         }}
       />
-      <Tabs.Screen name="orders/[id]" options={{ href: null }} />
-      <Tabs.Screen name="messages/[orderId]" options={{ href: null }} />
+      <Tabs.Screen
+        name="earnings"
+        options={{
+          title: 'Earnings',
+          tabBarIcon: ({ color }) => <Feather name="dollar-sign" size={22} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="clients"
+        options={{
+          title: 'Clients',
+          tabBarIcon: ({ color }) => <Feather name="users" size={22} color={color} />,
+        }}
+      />
       <Tabs.Screen
         name="live-chat/index"
         options={{
@@ -51,7 +63,6 @@ export default function LegacyLayout() {
           tabBarIcon: ({ color }) => <Feather name="video" size={22} color={color} />,
         }}
       />
-      <Tabs.Screen name="live-chat/[sessionId]" options={{ href: null }} />
       <Tabs.Screen
         name="profile"
         options={{
@@ -59,6 +70,9 @@ export default function LegacyLayout() {
           tabBarIcon: ({ color }) => <Feather name="user" size={22} color={color} />,
         }}
       />
+      <Tabs.Screen name="orders/[id]" options={{ href: null }} />
+      <Tabs.Screen name="messages/[orderId]" options={{ href: null }} />
+      <Tabs.Screen name="live-chat/[sessionId]" options={{ href: null }} />
     </Tabs>
   );
 }

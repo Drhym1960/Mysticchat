@@ -1,0 +1,103 @@
+PROMPT FOR REPLIT AGENT (LEGACY DASHBOARD FIXES — DELIVERY, CLIENT MANAGEMENT, VIDEO UPLOAD, EARNINGS, ORDER STATUS)
+
+GOAL
+Fix the Legacy/Advisor dashboard so I can deliver readings properly, manage clients, and track orders + earnings. Right now I cannot deliver any reading because the delivery interface is missing.
+
+1. CLIENT LIST + ACCOUNT CONTROL (Legacy/Admin side)
+
+
+
+Add a “Clients” screen in the Legacy dashboard.
+
+Show all registered clients (name, email, user_id, created_at, status).
+
+Add controls per client:
+
+Deactivate account (soft disable login + block new orders)
+
+Block account (cannot login, cannot order, cannot message, cannot start live chat)
+
+Reactivate/Unblock
+
+
+Add internal “reason/note” when blocking.
+
+
+2. DELIVERY TEXT BOX MISSING (ALL SERVICES)
+
+
+
+On the advisor order detail page for every service (Psychic, Tarot, Telepathy, Live Chat logs, Broom Video), add a delivery text box + Send button.
+
+Use a WhatsApp-style conversation UI for each order:
+
+Show message bubbles, sender (Client/Advisor), timestamp
+
+Load and display full history (past/previous messages) for that order
+
+
+Client can send the initial question/notes before delivery.
+
+After the advisor delivers (marks Delivered), lock the client from sending any more messages.
+
+Advisor can still send follow-up messages after delivery (one-way only).
+
+
+3. BROOM VIDEO DELIVERY (UPLOAD + SEND VIDEO FILE)
+
+
+
+For “Broom Turning Video” orders, add a video upload option on the advisor delivery page.
+
+Allow uploading a video file (mp4 preferred) and attach it to the order thread.
+
+Client must be able to view/play the uploaded video in the order conversation.
+
+Save the video file URL to the order so it persists.
+
+
+4. ORDER MANAGEMENT (QUEUE / PENDING / DELIVERED)
+
+
+
+Add clear tabs and counters on the Legacy dashboard:
+
+Queue (new/unaccepted orders)
+
+Pending (accepted but not delivered)
+
+Delivered (completed)
+
+
+Each order card should show: service type, client name, created time, delivery option (standard/express), and current status.
+
+
+5. EARNINGS DASHBOARD (ADVISOR)
+
+
+
+Add an Earnings section showing:
+
+This week earnings
+
+Total earnings
+
+Earnings breakdown by service
+
+
+Update earnings when an order is delivered (or when payment is confirmed in current flow).
+
+Show a simple weekly (7-day) earnings history list.
+
+
+EXPECTED RESULT
+
+I can deliver every reading (text delivery box appears for all services).
+
+WhatsApp-style order thread shows full message history.
+
+After delivery, client cannot send more messages; advisor can still send follow-ups.
+
+Broom Turning Video supports uploading and sending video files to clients.
+
+Legacy dashboard shows orders in Queue/Pending/Delivered and displays earnings correctly.
