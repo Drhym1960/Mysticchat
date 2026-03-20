@@ -1,11 +1,34 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { View, StyleSheet, ActivityIndicator } from 'react-native';
+import { router } from 'expo-router';
 import { COLORS } from '@/constants/colors';
 import { LinearGradient } from 'expo-linear-gradient';
 import ThemedText from '@/components/ui/ThemedText';
 import { Feather } from '@expo/vector-icons';
+import { useAuth } from '@/context/AuthContext';
 
 export default function IndexScreen() {
+  const { session, loading, fetchRoleForUser } = useAuth();
+
+  useEffect(() => {
+    if (loading) return;
+
+    if (!session) {
+      router.replace('/auth/login');
+      return;
+    }
+
+    // Authenticated — figure out where to go
+    (async () => {
+      const role = await fetchRoleForUser(session.user.id);
+      if (role === 'legacy') {
+        router.replace('/(legacy)/dashboard');
+      } else {
+        router.replace('/(client)/services');
+      }
+    })();
+  }, [loading, session]);
+
   return (
     <LinearGradient
       colors={[COLORS.background, COLORS.surface, COLORS.background]}

@@ -1,12 +1,13 @@
 import React, { useState, useRef } from 'react';
 import {
   View, StyleSheet, TextInput, ScrollView, Pressable,
-  KeyboardAvoidingView, Platform, Alert, Image,
+  KeyboardAvoidingView, Platform, Alert, Image, ActivityIndicator,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
+import { supabase } from '@/lib/supabase';
 
 import { useAuth } from '@/context/AuthContext';
 import { COLORS } from '@/constants/colors';
@@ -15,7 +16,7 @@ import MysticButton from '@/components/ui/MysticButton';
 import MysticInput from '@/components/ui/MysticInput';
 
 export default function LoginScreen() {
-  const { signIn, signInAsAdvisor } = useAuth();
+  const { signIn, fetchRoleForUser } = useAuth();
   const insets = useSafeAreaInsets();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -33,11 +34,20 @@ export default function LoginScreen() {
     return Object.keys(e).length === 0;
   };
 
+  // Regular login: detect role and route accordingly
   const handleLogin = async () => {
     if (!validate()) return;
     setLoading(true);
     try {
       await signIn(email.trim(), password);
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) throw new Error('No user after sign in');
+      const role = await fetchRoleForUser(user.id);
+      if (role === 'legacy') {
+        router.replace('/(legacy)/dashboard');
+      } else {
+        router.replace('/(client)/services');
+      }
     } catch (err: any) {
       Alert.alert('Login Failed', err.message || 'Invalid credentials');
     } finally {
@@ -45,11 +55,13 @@ export default function LoginScreen() {
     }
   };
 
+  // Advisor login: skip role check, go straight to advisor portal
   const handleAdvisorLogin = async () => {
     if (!validate()) return;
     setAdvisorLoading(true);
     try {
-      await signInAsAdvisor(email.trim(), password);
+      await signIn(email.trim(), password);
+      router.replace('/(legacy)/dashboard');
     } catch (err: any) {
       Alert.alert('Login Failed', err.message || 'Invalid credentials');
     } finally {
@@ -113,7 +125,7 @@ export default function LoginScreen() {
 
             <MysticButton
               onPress={handleLogin}
-              label="Sign In"
+              label={loading ? 'Signing in...' : 'Sign In'}
               loading={loading}
               style={{ marginTop: 8 }}
             />
@@ -121,15 +133,18 @@ export default function LoginScreen() {
             <Pressable
               onPress={handleAdvisorLogin}
               disabled={advisorLoading}
-              style={styles.advisorBtn}
+              style={[styles.advisorBtn, advisorLoading && { opacity: 0.6 }]}
             >
-              <Feather name="star" size={14} color={COLORS.gold} />
+              {advisorLoading
+                ? <ActivityIndicator size="small" color={COLORS.gold} />
+                : <Feather name="star" size={14} color={COLORS.gold} />
+              }
               <ThemedText
                 variant="bodySmall"
                 color={COLORS.gold}
                 style={{ marginLeft: 6, fontFamily: 'Inter_600SemiBold' }}
               >
-                {advisorLoading ? 'Signing in...' : 'Sign in as Advisor'}
+                {advisorLoading ? 'Entering Advisor Portal...' : 'Sign in as Advisor'}
               </ThemedText>
             </Pressable>
           </View>
