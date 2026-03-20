@@ -6,6 +6,7 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Feather } from '@expo/vector-icons';
 
 import { useAuth } from '@/context/AuthContext';
 import { COLORS } from '@/constants/colors';
@@ -19,6 +20,7 @@ export default function LoginScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [advisorLoading, setAdvisorLoading] = useState(false);
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
   const passwordRef = useRef<TextInput>(null);
 
@@ -40,6 +42,19 @@ export default function LoginScreen() {
       Alert.alert('Login Failed', err.message || 'Invalid credentials');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleAdvisorLogin = async () => {
+    if (!validate()) return;
+    setAdvisorLoading(true);
+    try {
+      await signIn(email.trim(), password);
+      router.replace('/(legacy)/dashboard');
+    } catch (err: any) {
+      Alert.alert('Login Failed', err.message || 'Invalid credentials');
+    } finally {
+      setAdvisorLoading(false);
     }
   };
 
@@ -103,6 +118,21 @@ export default function LoginScreen() {
               loading={loading}
               style={{ marginTop: 8 }}
             />
+
+            <Pressable
+              onPress={handleAdvisorLogin}
+              disabled={advisorLoading}
+              style={styles.advisorBtn}
+            >
+              <Feather name="star" size={14} color={COLORS.gold} />
+              <ThemedText
+                variant="bodySmall"
+                color={COLORS.gold}
+                style={{ marginLeft: 6, fontFamily: 'Inter_600SemiBold' }}
+              >
+                {advisorLoading ? 'Signing in...' : 'Sign in as Advisor'}
+              </ThemedText>
+            </Pressable>
           </View>
 
           <View style={styles.footer}>
@@ -140,6 +170,17 @@ const styles = StyleSheet.create({
   title: { textAlign: 'center' },
   subtitle: { textAlign: 'center' },
   form: { gap: 16 },
+  advisorBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.gold + '44',
+    backgroundColor: COLORS.gold + '11',
+    marginTop: 4,
+  },
   footer: {
     flexDirection: 'row',
     justifyContent: 'center',

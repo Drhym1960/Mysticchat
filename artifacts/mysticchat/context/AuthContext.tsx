@@ -43,6 +43,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .single();
     if (error) {
       console.error('Profile fetch error:', error.message, error.code);
+      // Fallback: use RPC which runs with elevated privileges bypassing RLS
+      const { data: roleData } = await supabase.rpc('get_my_role');
+      if (roleData) {
+        return { id: userId, role: roleData as 'client' | 'legacy' } as Profile;
+      }
     }
     return (data as Profile) ?? null;
   };
