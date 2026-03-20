@@ -46,6 +46,7 @@ export default function ServiceDetailScreen() {
   const [selectedMinutes, setSelectedMinutes] = useState<LivePricing | null>(null);
   const [loading, setLoading] = useState(true);
   const [booking, setBooking] = useState(false);
+  const [advisorAvailable, setAdvisorAvailable] = useState(true);
 
   const freeAvailable = profile?.has_used_free_reading === false;
 
@@ -58,8 +59,12 @@ export default function ServiceDetailScreen() {
     setLoading(true);
 
     const load = async () => {
-      const { data } = await supabase.from('services').select('*').eq('id', id).single();
+      const [{ data }, { data: statusData }] = await Promise.all([
+        supabase.from('services').select('*').eq('id', id).single(),
+        supabase.rpc('get_advisor_status'),
+      ]);
       if (data) setService(data);
+      if (statusData) setAdvisorAvailable((statusData as any).advisor_available ?? false);
       if (data?.type === 'live') {
         const { data: pricing } = await supabase
           .from('pricing_livechat')
@@ -96,6 +101,10 @@ export default function ServiceDetailScreen() {
     : `Delivered within ${STANDARD_HOURS} hours`;
 
   const handleBook = async () => {
+    if (service.type === 'live' && !advisorAvailable) {
+      Alert.alert('Advisor Offline', 'The advisor is currently offline. Please check back later.');
+      return;
+    }
     if (service.type !== 'live' && !question.trim()) {
       Alert.alert('Question Required', 'Please enter your question for the reading.');
       return;
@@ -210,6 +219,21 @@ export default function ServiceDetailScreen() {
             {local?.fullDescription ?? service.description ?? ''}
           </ThemedText>
         </View>
+
+        {/* Advisor offline warning for live chat */}
+        {service.type === 'live' && !advisorAvailable && (
+          <View style={styles.offlineBanner}>
+            <Feather name="wifi-off" size={18} color={COLORS.textSecondary} />
+            <View style={{ flex: 1, marginLeft: 12 }}>
+              <ThemedText variant="label" color={COLORS.textSecondary} style={{ fontFamily: 'Inter_600SemiBold' }}>
+                Advisor is Offline
+              </ThemedText>
+              <ThemedText variant="bodySmall" color={COLORS.textSecondary}>
+                Live chat is unavailable right now. Check back later.
+              </ThemedText>
+            </View>
+          </View>
+        )}
 
         {/* Live chat pricing */}
         {service.type === 'live' && livePricing.length > 0 && (
@@ -334,9 +358,16 @@ export default function ServiceDetailScreen() {
 
         <MysticButton
           onPress={handleBook}
-          label={finalPrice === 0 ? 'Book Free Reading' : 'Continue to Payment'}
+          label={
+            service.type === 'live' && !advisorAvailable
+              ? 'Advisor Currently Offline'
+              : finalPrice === 0
+              ? 'Book Free Reading'
+              : 'Continue to Payment'
+          }
           loading={booking}
-          style={{ marginTop: 8 }}
+          disabled={service.type === 'live' && !advisorAvailable}
+          style={{ marginTop: 8, opacity: service.type === 'live' && !advisorAvailable ? 0.5 : 1 }}
         />
       </ScrollView>
     </View>
@@ -450,4 +481,14 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
   },
   priceRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  offlineBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.surface,
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    marginHorizontal: 16,
+  },
 });

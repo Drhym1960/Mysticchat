@@ -1,9 +1,8 @@
 import React, { useEffect, useState, useRef } from 'react';
 import {
   View, StyleSheet, FlatList, TextInput, Pressable,
-  Alert, ActivityIndicator, Platform,
+  Alert, ActivityIndicator, Platform, KeyboardAvoidingView,
 } from 'react-native';
-import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -76,7 +75,12 @@ const bubbleStyles = StyleSheet.create({
   rowRight: { alignItems: 'flex-end' },
   bubble: { maxWidth: '80%', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 10 },
   advisorBubble: { backgroundColor: COLORS.primary, borderBottomRightRadius: 4 },
-  clientBubble: { backgroundColor: COLORS.surface2, borderBottomLeftRadius: 4, borderWidth: 1, borderColor: COLORS.border },
+  clientBubble: {
+    backgroundColor: COLORS.surface2,
+    borderBottomLeftRadius: 4,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
   text: { fontFamily: 'Inter_400Regular', fontSize: 15, lineHeight: 21 },
   time: { fontFamily: 'Inter_400Regular', fontSize: 11, marginTop: 4 },
 });
@@ -159,6 +163,7 @@ export default function AdvisorOrderDetailScreen() {
       Alert.alert('Error', err.message);
     } finally {
       setSending(false);
+      inputRef.current?.focus();
     }
   };
 
@@ -211,7 +216,6 @@ export default function AdvisorOrderDetailScreen() {
         delivered_video_url: publicUrl,
       }).eq('id', id);
 
-      // Send video link as message too
       await supabase.from('order_messages').insert({
         order_id: id,
         sender_role: 'legacy',
@@ -242,7 +246,11 @@ export default function AdvisorOrderDetailScreen() {
   const statusColor = STATUS_COLOR[order.status] ?? COLORS.textSecondary;
 
   return (
-    <View style={{ flex: 1, backgroundColor: COLORS.background }}>
+    <KeyboardAvoidingView
+      style={{ flex: 1, backgroundColor: COLORS.background }}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={0}
+    >
       <LinearGradient colors={[COLORS.background, COLORS.surface, COLORS.background]} style={StyleSheet.absoluteFill} />
 
       {/* Header */}
@@ -253,14 +261,17 @@ export default function AdvisorOrderDetailScreen() {
         <View style={{ flex: 1 }}>
           <ThemedText variant="h3" numberOfLines={1}>{clientName}</ThemedText>
           <ThemedText variant="caption" color={COLORS.textSecondary} numberOfLines={1}>
-            {svc?.title ?? 'Order'} · <ThemedText variant="caption" color={statusColor}>{STATUS_LABEL[order.status]}</ThemedText>
+            {svc?.title ?? 'Order'} ·{' '}
+            <ThemedText variant="caption" color={statusColor}>{STATUS_LABEL[order.status]}</ThemedText>
           </ThemedText>
         </View>
         <View style={styles.headerRight}>
           {order.express_selected && (
             <View style={styles.expressBadge}>
               <Feather name="zap" size={10} color={COLORS.gold} />
-              <ThemedText variant="caption" color={COLORS.gold} style={{ marginLeft: 3, fontFamily: 'Inter_600SemiBold' }}>Express</ThemedText>
+              <ThemedText variant="caption" color={COLORS.gold} style={{ marginLeft: 3, fontFamily: 'Inter_600SemiBold' }}>
+                Express
+              </ThemedText>
             </View>
           )}
           <ThemedText style={{ color: COLORS.gold, fontFamily: 'Inter_700Bold', fontSize: 15 }}>
@@ -287,7 +298,9 @@ export default function AdvisorOrderDetailScreen() {
             disabled={updating}
             style={[styles.actionBtn, { backgroundColor: COLORS.accent + '22', borderColor: COLORS.accent + '55' }]}
           >
-            {updating ? <ActivityIndicator size="small" color={COLORS.accent} /> : <Feather name="play" size={14} color={COLORS.accent} />}
+            {updating
+              ? <ActivityIndicator size="small" color={COLORS.accent} />
+              : <Feather name="play" size={14} color={COLORS.accent} />}
             <ThemedText variant="label" color={COLORS.accent} style={{ marginLeft: 6 }}>Start Reading</ThemedText>
           </Pressable>
           <Pressable
@@ -304,7 +317,7 @@ export default function AdvisorOrderDetailScreen() {
         </View>
       )}
 
-      {/* Broom video upload (when in_progress) */}
+      {/* Broom video upload */}
       {order.status === 'in_progress' && isBroom && (
         <View style={styles.actionBanner}>
           <Pressable
@@ -314,8 +327,7 @@ export default function AdvisorOrderDetailScreen() {
           >
             {uploading
               ? <ActivityIndicator size="small" color={COLORS.gold} />
-              : <Feather name="upload" size={14} color={COLORS.gold} />
-            }
+              : <Feather name="upload" size={14} color={COLORS.gold} />}
             <ThemedText variant="label" color={COLORS.gold} style={{ marginLeft: 6 }}>
               {uploading ? 'Uploading video...' : 'Upload & Send Broom Video'}
             </ThemedText>
@@ -323,7 +335,7 @@ export default function AdvisorOrderDetailScreen() {
         </View>
       )}
 
-      {/* Mark Delivered (in_progress, non-broom) */}
+      {/* Mark Delivered */}
       {order.status === 'in_progress' && !isBroom && (
         <View style={styles.actionBanner}>
           <Pressable
@@ -334,7 +346,9 @@ export default function AdvisorOrderDetailScreen() {
             disabled={updating}
             style={[styles.actionBtn, { flex: 1, backgroundColor: COLORS.success + '22', borderColor: COLORS.success + '55' }]}
           >
-            {updating ? <ActivityIndicator size="small" color={COLORS.success} /> : <Feather name="check-circle" size={14} color={COLORS.success} />}
+            {updating
+              ? <ActivityIndicator size="small" color={COLORS.success} />
+              : <Feather name="check-circle" size={14} color={COLORS.success} />}
             <ThemedText variant="label" color={COLORS.success} style={{ marginLeft: 6 }}>Mark as Delivered</ThemedText>
           </Pressable>
           <Pressable
@@ -355,60 +369,58 @@ export default function AdvisorOrderDetailScreen() {
         <View style={[styles.actionBanner, { backgroundColor: COLORS.success + '11' }]}>
           <Feather name="check-circle" size={14} color={COLORS.success} />
           <ThemedText variant="label" color={COLORS.success} style={{ marginLeft: 8 }}>
-            Reading delivered · You can still send follow-up messages
+            Delivered · You can still send follow-ups
           </ThemedText>
         </View>
       )}
 
       {/* Message thread */}
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" keyboardVerticalOffset={0}>
-        <FlatList
-          ref={listRef}
-          data={messages}
-          keyExtractor={item => item.id}
-          renderItem={({ item }) => <MessageBubble msg={item} />}
-          contentContainerStyle={{ paddingVertical: 12, flexGrow: 1 }}
-          onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })}
-          showsVerticalScrollIndicator={false}
-          keyboardDismissMode="interactive"
-          keyboardShouldPersistTaps="handled"
-          ListEmptyComponent={() => (
-            <View style={styles.emptyChat}>
-              <Feather name="message-square" size={36} color={COLORS.textSecondary} />
-              <ThemedText variant="body" color={COLORS.textSecondary} style={{ marginTop: 12, textAlign: 'center' }}>
-                No messages yet.{'\n'}Type your reading below.
-              </ThemedText>
-            </View>
-          )}
-        />
+      <FlatList
+        ref={listRef}
+        data={messages}
+        keyExtractor={item => item.id}
+        renderItem={({ item }) => <MessageBubble msg={item} />}
+        contentContainerStyle={{ paddingVertical: 12, flexGrow: 1 }}
+        onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: false })}
+        showsVerticalScrollIndicator={false}
+        keyboardDismissMode="interactive"
+        keyboardShouldPersistTaps="handled"
+        ListEmptyComponent={() => (
+          <View style={styles.emptyChat}>
+            <Feather name="message-square" size={36} color={COLORS.textSecondary} />
+            <ThemedText variant="body" color={COLORS.textSecondary} style={{ marginTop: 12, textAlign: 'center' }}>
+              No messages yet.{'\n'}Type your reading below.
+            </ThemedText>
+          </View>
+        )}
+      />
 
-        {/* Input bar — advisor can always type */}
-        <View style={[styles.inputBar, { paddingBottom: insets.bottom + 8 }]}>
-          <TextInput
-            ref={inputRef}
-            value={text}
-            onChangeText={setText}
-            placeholder={isDelivered ? 'Send a follow-up message...' : 'Type your reading here...'}
-            placeholderTextColor={COLORS.textSecondary}
-            style={styles.textInput}
-            multiline
-            maxLength={2000}
-          />
-          <Pressable
-            onPress={handleSend}
-            disabled={!text.trim() || sending}
-            style={({ pressed }) => [styles.sendBtn, { opacity: pressed || !text.trim() ? 0.5 : 1 }]}
-          >
-            <LinearGradient colors={[COLORS.primary, '#4C1D95']} style={styles.sendGradient}>
-              {sending
-                ? <ActivityIndicator size="small" color="#fff" />
-                : <Feather name="send" size={18} color="#fff" />
-              }
-            </LinearGradient>
-          </Pressable>
-        </View>
-      </KeyboardAvoidingView>
-    </View>
+      {/* Input bar — always visible at bottom, keyboard-aware */}
+      <View style={[styles.inputBar, { paddingBottom: insets.bottom + 8 }]}>
+        <TextInput
+          ref={inputRef}
+          value={text}
+          onChangeText={setText}
+          placeholder={isDelivered ? 'Send a follow-up message...' : 'Type your reading here...'}
+          placeholderTextColor={COLORS.textSecondary}
+          style={styles.textInput}
+          multiline
+          maxLength={2000}
+          returnKeyType="default"
+        />
+        <Pressable
+          onPress={handleSend}
+          disabled={!text.trim() || sending}
+          style={({ pressed }) => [styles.sendBtn, { opacity: pressed || !text.trim() ? 0.5 : 1 }]}
+        >
+          <LinearGradient colors={[COLORS.primary, '#4C1D95']} style={styles.sendGradient}>
+            {sending
+              ? <ActivityIndicator size="small" color="#fff" />
+              : <Feather name="send" size={18} color="#fff" />}
+          </LinearGradient>
+        </Pressable>
+      </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -445,21 +457,27 @@ const styles = StyleSheet.create({
   },
   emptyChat: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 60 },
   inputBar: {
-    flexDirection: 'row', alignItems: 'flex-end', gap: 8,
-    paddingHorizontal: 12, paddingTop: 8,
-    borderTopWidth: 1, borderTopColor: COLORS.border,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
     backgroundColor: COLORS.surface,
   },
   textInput: {
     flex: 1,
     backgroundColor: COLORS.surface2,
     borderRadius: 20,
-    paddingHorizontal: 16, paddingVertical: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
     color: COLORS.text,
     fontFamily: 'Inter_400Regular',
     fontSize: 15,
     maxHeight: 120,
-    borderWidth: 1, borderColor: COLORS.border,
+    borderWidth: 1,
+    borderColor: COLORS.border,
   },
   sendBtn: { marginBottom: 2 },
   sendGradient: {
