@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useMemo, ReactNode } from 'react';
+import React, { createContext, useContext, useEffect, useState, useMemo, useRef, ReactNode } from 'react';
 import { supabase } from '@/lib/supabase';
 import type { Session, User } from '@supabase/supabase-js';
 
@@ -21,7 +21,10 @@ interface AuthContextValue {
   user: User | null;
   profile: Profile | null;
   loading: boolean;
+  profileReady: boolean;
+  forceAdvisor: boolean;
   signIn: (email: string, password: string) => Promise<void>;
+  signInAsAdvisor: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string, displayName: string) => Promise<void>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
@@ -34,22 +37,50 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [profileReady, setProfileReady] = useState(false);
+  const [forceAdvisor, setForceAdvisor] = useState(false);
+  const fetchInProgress = useRef(false);
 
-  const fetchProfile = async (userId: string) => {
+  const fetchProfile = async (userId: string): Promise<Profile | null> => {
+    // Direct table query
     const { data, error } = await supabase
       .from('profiles')
-      .select('id, role, display_name, avatar_url, advisor_available, is_online, has_used_free_reading, stripe_customer_id, credit_balance, push_token, created_at')
+      .select('*')
       .eq('id', userId)
       .single();
-    if (error) {
-      console.error('Profile fetch error:', error.message, error.code);
-      // Fallback: use RPC which runs with elevated privileges bypassing RLS
-      const { data: roleData } = await supabase.rpc('get_my_role');
-      if (roleData) {
-        return { id: userId, role: roleData as 'client' | 'legacy' } as Profile;
-      }
+
+    if (!error && data) {
+      return data as Profile;
     }
-    return (data as Profile) ?? null;
+
+    console.warn('Profile table fetch failed:', error?.message, '— trying RPC fallback');
+
+    // RPC fallback (SECURITY DEFINER bypasses RLS)
+    const { data: roleData, error: rpcError } = await supabase.rpc('get_my_role');
+    if (!rpcError && roleData) {
+      console.log('RPC role:', roleData);
+      return { id: userId, role: roleData as 'client' | 'legacy' } as Profile;
+    }
+
+    console.error('Both profile fetch methods failed. RPC error:', rpcError?.message);
+    return null;
+  };
+
+  const handleSession = async (sess: Session | null) => {
+    if (fetchInProgress.current) return;
+    fetchInProgress.current = true;
+    setSession(sess);
+    setUser(sess?.user ?? null);
+    if (sess?.user) {
+      const p = await fetchProfile(sess.user.id);
+      setProfile(p);
+    } else {
+      setProfile(null);
+      setForceAdvisor(false);
+    }
+    setProfileReady(true);
+    setLoading(false);
+    fetchInProgress.current = false;
   };
 
   const refreshProfile = async () => {
@@ -60,34 +91,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   useEffect(() => {
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
-      setSession(session);
-      setUser(session?.user ?? null);
-      if (session?.user) {
-        const p = await fetchProfile(session.user.id);
-        setProfile(p);
-      }
-      setLoading(false);
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      handleSession(session);
     });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, session) => {
-      setSession(session);
-      setUser(session?.user ?? null);
-      if (session?.user) {
-        const p = await fetchProfile(session.user.id);
-        setProfile(p);
-      } else {
-        setProfile(null);
-      }
-      setLoading(false);
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      handleSession(session);
     });
 
     return () => subscription.unsubscribe();
   }, []);
 
   const signIn = async (email: string, password: string) => {
+    setProfileReady(false);
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) throw new Error(error.message);
+  };
+
+  const signInAsAdvisor = async (email: string, password: string) => {
+    setProfileReady(false);
+    setForceAdvisor(true);
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) {
+      setForceAdvisor(false);
+      throw new Error(error.message);
+    }
   };
 
   const signUp = async (email: string, password: string, displayName: string) => {
@@ -108,14 +136,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signOut = async () => {
+    setForceAdvisor(false);
+    setProfileReady(false);
     await supabase.auth.signOut();
     setProfile(null);
   };
 
   const value = useMemo(() => ({
-    session, user, profile, loading,
-    signIn, signUp, signOut, refreshProfile,
-  }), [session, user, profile, loading]);
+    session, user, profile, loading, profileReady, forceAdvisor,
+    signIn, signInAsAdvisor, signUp, signOut, refreshProfile,
+  }), [session, user, profile, loading, profileReady, forceAdvisor]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

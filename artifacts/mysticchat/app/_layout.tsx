@@ -8,7 +8,7 @@ import {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack, router } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -26,23 +26,47 @@ const queryClient = new QueryClient({
 });
 
 function RootLayoutNav() {
-  const { session, profile, loading, user } = useAuth();
+  const { session, profile, loading, profileReady, forceAdvisor, user } = useAuth();
+  const didRoute = useRef(false);
 
   useEffect(() => {
-    if (!loading) {
-      if (!session) {
-        router.replace('/auth/login');
-      } else {
-        // Use profile role, or fall back to user metadata role if profile fetch failed
-        const role = profile?.role ?? (user?.user_metadata?.role as string | undefined);
-        if (role === 'legacy') {
-          router.replace('/(legacy)/dashboard');
-        } else if (role === 'client' || !role) {
-          router.replace('/(client)/services');
-        }
-      }
+    // Not ready yet — wait
+    if (loading || !profileReady) return;
+
+    // Signed out — always allow re-routing
+    if (!session) {
+      didRoute.current = false;
+      router.replace('/auth/login');
+      return;
     }
-  }, [session, profile, loading, user]);
+
+    // Already routed this session — don't override
+    if (didRoute.current) return;
+
+    didRoute.current = true;
+
+    // Advisor override wins over everything
+    if (forceAdvisor) {
+      router.replace('/(legacy)/dashboard');
+      return;
+    }
+
+    // Role from profile, then from Supabase user metadata
+    const role = profile?.role ?? (user?.user_metadata?.role as string | undefined);
+
+    if (role === 'legacy') {
+      router.replace('/(legacy)/dashboard');
+    } else {
+      router.replace('/(client)/services');
+    }
+  }, [session, profile, loading, profileReady, forceAdvisor, user]);
+
+  // Reset route guard on sign-out
+  useEffect(() => {
+    if (!session) {
+      didRoute.current = false;
+    }
+  }, [session]);
 
   return (
     <Stack

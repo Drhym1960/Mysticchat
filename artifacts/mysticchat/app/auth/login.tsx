@@ -15,7 +15,7 @@ import MysticButton from '@/components/ui/MysticButton';
 import MysticInput from '@/components/ui/MysticInput';
 
 export default function LoginScreen() {
-  const { signIn } = useAuth();
+  const { signIn, signInAsAdvisor } = useAuth();
   const insets = useSafeAreaInsets();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -49,8 +49,7 @@ export default function LoginScreen() {
     if (!validate()) return;
     setAdvisorLoading(true);
     try {
-      await signIn(email.trim(), password);
-      router.replace('/(legacy)/dashboard');
+      await signInAsAdvisor(email.trim(), password);
     } catch (err: any) {
       Alert.alert('Login Failed', err.message || 'Invalid credentials');
     } finally {
