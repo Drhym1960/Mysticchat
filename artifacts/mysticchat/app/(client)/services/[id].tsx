@@ -36,7 +36,7 @@ interface LivePricing {
 
 export default function ServiceDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { profile, user } = useAuth();
+  const { profile, user, refreshProfile } = useAuth();
   const insets = useSafeAreaInsets();
 
   const [service, setService] = useState<Service | null>(null);
@@ -155,6 +155,12 @@ export default function ServiceDetailScreen() {
         if (finalPrice > 0) {
           router.push({ pathname: '/(client)/checkout', params: { kind: 'order', id: order.id } });
         } else {
+          // Free reading used — mark the flag immediately so it never shows again
+          await supabase
+            .from('profiles')
+            .update({ has_used_free_reading: true })
+            .eq('id', user!.id);
+          await refreshProfile();
           router.replace('/(client)/orders');
         }
       }

@@ -39,7 +39,7 @@ interface AdvisorStatus {
 }
 
 export default function ServicesScreen() {
-  const { profile } = useAuth();
+  const { profile, user, refreshProfile } = useAuth();
   const insets = useSafeAreaInsets();
   const [services, setServices] = useState<Service[]>([]);
   const [advisorStatus, setAdvisorStatus] = useState<AdvisorStatus | null>(null);
@@ -47,6 +47,25 @@ export default function ServicesScreen() {
   const [refreshing, setRefreshing] = useState(false);
 
   const freeAvailable = profile?.has_used_free_reading === false;
+
+  // Self-healing: if the profile flag is wrong, fix it by checking actual orders
+  const healFreeReadingFlag = async () => {
+    if (!user || profile?.has_used_free_reading === true) return;
+    const { data } = await supabase
+      .from('orders')
+      .select('id')
+      .eq('client_id', user.id)
+      .eq('total_price', 0)
+      .limit(1);
+    if (data && data.length > 0) {
+      // Client already has a free order — fix the stale flag
+      await supabase
+        .from('profiles')
+        .update({ has_used_free_reading: true })
+        .eq('id', user.id);
+      await refreshProfile();
+    }
+  };
 
   const loadData = async () => {
     const [{ data: svcData }, { data: statusData }] = await Promise.all([
@@ -68,6 +87,7 @@ export default function ServicesScreen() {
 
   useEffect(() => {
     loadData();
+    healFreeReadingFlag();
 
     // Realtime: update advisor status instantly when advisor toggles availability
     const channel = supabase
