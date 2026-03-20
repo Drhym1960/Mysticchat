@@ -45,6 +45,13 @@ export default function AdvisorProfileScreen() {
 
   const handleSignOut = () => setShowSignOutConfirm(true);
 
+  const confirmSignOut = async () => {
+    setShowSignOutConfirm(false);
+    // Navigate away first so screens don't try to render with null profile
+    router.replace('/auth/login');
+    await signOut();
+  };
+
   return (
     <View style={[styles.container, { paddingTop: topPad }]}>
       <LinearGradient colors={[COLORS.background, COLORS.surface, COLORS.background]} style={StyleSheet.absoluteFill} />
@@ -159,7 +166,7 @@ export default function AdvisorProfileScreen() {
             </ThemedText>
             <View style={styles.confirmButtons}>
               <MysticButton onPress={() => setShowSignOutConfirm(false)} label="Cancel" variant="ghost" style={{ flex: 1 }} />
-              <MysticButton onPress={() => { setShowSignOutConfirm(false); signOut(); }} label="Sign Out" variant="danger" style={{ flex: 1 }} />
+              <MysticButton onPress={confirmSignOut} label="Sign Out" variant="danger" style={{ flex: 1 }} />
             </View>
           </View>
         </Pressable>

@@ -66,7 +66,24 @@ export default function ServicesScreen() {
     setRefreshing(false);
   };
 
-  useEffect(() => { loadData(); }, []);
+  useEffect(() => {
+    loadData();
+
+    // Realtime: update advisor status instantly when advisor toggles availability
+    const channel = supabase
+      .channel('advisor-status-watch')
+      .on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'profiles',
+      }, async () => {
+        const { data } = await supabase.rpc('get_advisor_status');
+        if (data) setAdvisorStatus(data as any);
+      })
+      .subscribe();
+
+    return () => { supabase.removeChannel(channel); };
+  }, []);
 
   const onRefresh = () => { setRefreshing(true); loadData(); };
 
@@ -87,10 +104,10 @@ export default function ServicesScreen() {
             Choose your reading
           </ThemedText>
         </View>
-        <View style={[styles.statusIndicator, { borderColor: advisorStatus?.is_online ? COLORS.success : COLORS.textSecondary + '55' }]}>
-          <View style={[styles.statusDot, { backgroundColor: advisorStatus?.is_online ? COLORS.success : COLORS.textSecondary }]} />
-          <ThemedText variant="caption" color={advisorStatus?.is_online ? COLORS.success : COLORS.textSecondary}>
-            {advisorStatus?.is_online ? 'Online' : 'Offline'}
+        <View style={[styles.statusIndicator, { borderColor: advisorStatus?.advisor_available ? COLORS.success : COLORS.textSecondary + '55' }]}>
+          <View style={[styles.statusDot, { backgroundColor: advisorStatus?.advisor_available ? COLORS.success : COLORS.textSecondary }]} />
+          <ThemedText variant="caption" color={advisorStatus?.advisor_available ? COLORS.success : COLORS.textSecondary}>
+            {advisorStatus?.advisor_available ? 'Online' : 'Offline'}
           </ThemedText>
         </View>
       </View>

@@ -50,6 +50,13 @@ export default function ServiceDetailScreen() {
   const freeAvailable = profile?.has_used_free_reading === false;
 
   useEffect(() => {
+    // Reset form state every time we navigate to a different service
+    setQuestion('');
+    setExpressSelected(false);
+    setSelectedMinutes(null);
+    setService(null);
+    setLoading(true);
+
     const load = async () => {
       const { data } = await supabase.from('services').select('*').eq('id', id).single();
       if (data) setService(data);
