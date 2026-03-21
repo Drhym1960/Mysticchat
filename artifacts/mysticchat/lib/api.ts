@@ -5,6 +5,7 @@ const BASE_URL = process.env.EXPO_PUBLIC_DOMAIN
 export async function createPaymentIntent(payload:
   | { kind: 'order'; id: string }
   | { kind: 'live_chat'; id: string }
+  | { kind: 'live_chat_extension'; sessionId: string; additionalMinutes: number }
   | { kind: 'credits'; userId: string; amount: number }
 ) {
   const res = await fetch(`${BASE_URL}/create-payment-intent`, {

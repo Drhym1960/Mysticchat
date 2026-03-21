@@ -18,7 +18,7 @@ import { COLORS } from '@/constants/colors';
 import ThemedText from '@/components/ui/ThemedText';
 import MysticButton from '@/components/ui/MysticButton';
 
-const TIMEOUT_SECONDS = 120;
+const TIMEOUT_SECONDS = 90;
 
 export default function ConnectingScreen() {
   const { sessionId } = useLocalSearchParams<{ sessionId: string }>();
@@ -26,6 +26,7 @@ export default function ConnectingScreen() {
   const [status, setStatus] = useState<'pending' | 'accepted' | 'declined' | 'timeout'>('pending');
   const [elapsed, setElapsed] = useState(0);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const hasTimedOut = useRef(false);
   const pulse = useSharedValue(1);
 
   const pulseStyle = useAnimatedStyle(() => ({
@@ -33,13 +34,34 @@ export default function ConnectingScreen() {
     opacity: pulse.value,
   }));
 
+  const handleTimeout = async () => {
+    if (hasTimedOut.current) return;
+    hasTimedOut.current = true;
+    timerRef.current && clearInterval(timerRef.current);
+    setStatus('timeout');
+    // Mark session as expired in DB so advisor queue clears it
+    await supabase
+      .from('live_chat_sessions')
+      .update({ status: 'expired' })
+      .eq('id', sessionId);
+  };
+
+  const handleCancel = async () => {
+    timerRef.current && clearInterval(timerRef.current);
+    await supabase
+      .from('live_chat_sessions')
+      .update({ status: 'cancelled' })
+      .eq('id', sessionId);
+    router.back();
+  };
+
   useEffect(() => {
     pulse.value = withRepeat(withTiming(0.6, { duration: 1000 }), -1, true);
 
-    // Notify advisor
+    // Notify advisor (push + realtime)
     notifyLiveChat(sessionId).catch(console.error);
 
-    // Poll/subscribe session status
+    // Subscribe to session status changes
     const channel = supabase
       .channel(`session-status-${sessionId}`)
       .on('postgres_changes', {
@@ -49,24 +71,28 @@ export default function ConnectingScreen() {
         filter: `id=eq.${sessionId}`,
       }, (payload) => {
         const newStatus = payload.new.status;
-        setStatus(newStatus);
         if (newStatus === 'accepted') {
+          timerRef.current && clearInterval(timerRef.current);
           router.replace({ pathname: '/(client)/live-chat/[sessionId]', params: { sessionId } });
         } else if (newStatus === 'declined') {
           timerRef.current && clearInterval(timerRef.current);
+          setStatus('declined');
+        } else if (newStatus === 'expired' || newStatus === 'cancelled') {
+          timerRef.current && clearInterval(timerRef.current);
+          setStatus('timeout');
         }
       })
       .subscribe();
 
-    // Countdown
+    // Local countdown — auto-expire after TIMEOUT_SECONDS
     timerRef.current = setInterval(() => {
       setElapsed(e => {
-        if (e + 1 >= TIMEOUT_SECONDS) {
+        const next = e + 1;
+        if (next >= TIMEOUT_SECONDS) {
           clearInterval(timerRef.current!);
-          setStatus('timeout');
-          return e + 1;
+          handleTimeout();
         }
-        return e + 1;
+        return next;
       });
     }, 1000);
 
@@ -80,11 +106,6 @@ export default function ConnectingScreen() {
   const mins = Math.floor(remaining / 60);
   const secs = remaining % 60;
 
-  const handleCancel = async () => {
-    await supabase.from('live_chat_sessions').update({ status: 'cancelled' }).eq('id', sessionId);
-    router.back();
-  };
-
   return (
     <View style={[styles.container, { backgroundColor: COLORS.background }]}>
       <LinearGradient
@@ -94,21 +115,33 @@ export default function ConnectingScreen() {
       <View style={[styles.content, { paddingTop: insets.top + 32, paddingBottom: insets.bottom + 32 }]}>
         {status === 'declined' ? (
           <View style={styles.center}>
-            <Feather name="x-circle" size={64} color={COLORS.error} />
+            <View style={styles.iconRing}>
+              <Feather name="x-circle" size={48} color={COLORS.error} />
+            </View>
             <ThemedText variant="h2" style={{ textAlign: 'center', marginTop: 20 }}>Session Declined</ThemedText>
             <ThemedText variant="body" color={COLORS.textSecondary} style={{ textAlign: 'center', marginTop: 8 }}>
               The advisor is unavailable right now. Try again later.
             </ThemedText>
-            <MysticButton onPress={() => router.replace('/(client)/services')} label="Back to Services" style={{ marginTop: 32, width: '80%' }} />
+            <MysticButton
+              onPress={() => router.replace('/(client)/services')}
+              label="Back to Services"
+              style={{ marginTop: 32, width: '80%' }}
+            />
           </View>
         ) : status === 'timeout' ? (
           <View style={styles.center}>
-            <Feather name="clock" size={64} color={COLORS.warning} />
+            <View style={[styles.iconRing, { borderColor: COLORS.warning + '55' }]}>
+              <Feather name="clock" size={48} color={COLORS.warning} />
+            </View>
             <ThemedText variant="h2" style={{ textAlign: 'center', marginTop: 20 }}>Session Timed Out</ThemedText>
             <ThemedText variant="body" color={COLORS.textSecondary} style={{ textAlign: 'center', marginTop: 8 }}>
               The advisor didn't respond in time. You won't be charged.
             </ThemedText>
-            <MysticButton onPress={() => router.replace('/(client)/services')} label="Back to Services" style={{ marginTop: 32, width: '80%' }} />
+            <MysticButton
+              onPress={() => router.replace('/(client)/services')}
+              label="Back to Services"
+              style={{ marginTop: 32, width: '80%' }}
+            />
           </View>
         ) : (
           <View style={styles.center}>
@@ -129,7 +162,12 @@ export default function ConnectingScreen() {
               </ThemedText>
               <ThemedText variant="bodySmall" color={COLORS.textSecondary}>time remaining</ThemedText>
             </View>
-            <MysticButton onPress={handleCancel} label="Cancel" variant="ghost" style={{ marginTop: 16, width: '60%' }} />
+            <MysticButton
+              onPress={handleCancel}
+              label="Cancel"
+              variant="ghost"
+              style={{ marginTop: 16, width: '60%' }}
+            />
           </View>
         )}
       </View>
@@ -141,32 +179,25 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   content: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  iconRing: {
+    width: 100, height: 100, borderRadius: 50,
+    backgroundColor: COLORS.error + '11',
+    borderWidth: 1, borderColor: COLORS.error + '44',
+    alignItems: 'center', justifyContent: 'center',
+  },
   pulseContainer: {
-    width: 160,
-    height: 160,
-    alignItems: 'center',
-    justifyContent: 'center',
+    width: 160, height: 160,
+    alignItems: 'center', justifyContent: 'center',
   },
   pulseRing: {
-    position: 'absolute',
-    width: 148,
-    height: 148,
-    borderRadius: 74,
-    borderWidth: 2,
+    position: 'absolute', width: 148, height: 148, borderRadius: 74, borderWidth: 2,
   },
   pulseRingOuter: {
-    position: 'absolute',
-    width: 160,
-    height: 160,
-    borderRadius: 80,
-    borderWidth: 1,
+    position: 'absolute', width: 160, height: 160, borderRadius: 80, borderWidth: 1,
   },
   advisorAvatar: {
-    width: 128,
-    height: 128,
-    borderRadius: 64,
-    borderWidth: 3,
-    borderColor: COLORS.accent + '88',
+    width: 128, height: 128, borderRadius: 64,
+    borderWidth: 3, borderColor: COLORS.accent + '88',
   },
   timerBox: {
     alignItems: 'center',

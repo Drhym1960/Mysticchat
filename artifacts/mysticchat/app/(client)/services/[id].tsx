@@ -247,20 +247,22 @@ export default function ServiceDetailScreen() {
             <ThemedText variant="h3" style={{ marginBottom: 12 }}>Select Duration</ThemedText>
             <View style={styles.pricingGrid}>
               {livePricing.map((p) => (
-                <View
+                <Pressable
                   key={p.id}
+                  onPress={() => setSelectedMinutes(p)}
                   style={[
                     styles.pricingOption,
                     selectedMinutes?.id === p.id && styles.pricingSelected,
                   ]}
                 >
-                  <Feather
-                    name="check-circle"
-                    size={16}
-                    color={selectedMinutes?.id === p.id ? COLORS.accent : 'transparent'}
-                    style={{ position: 'absolute', top: 8, right: 8 }}
-                    onPress={() => setSelectedMinutes(p)}
-                  />
+                  {selectedMinutes?.id === p.id && (
+                    <Feather
+                      name="check-circle"
+                      size={16}
+                      color={COLORS.accent}
+                      style={{ position: 'absolute', top: 8, right: 8 }}
+                    />
+                  )}
                   <Feather name="clock" size={20} color={selectedMinutes?.id === p.id ? COLORS.accent : COLORS.textSecondary} />
                   <ThemedText variant="h3" color={selectedMinutes?.id === p.id ? COLORS.text : COLORS.textSecondary} style={{ marginTop: 4 }}>
                     {p.minutes} min
@@ -268,7 +270,7 @@ export default function ServiceDetailScreen() {
                   <ThemedText style={{ color: COLORS.gold, fontFamily: 'Inter_600SemiBold', marginTop: 2 }}>
                     ${p.price.toFixed(2)}
                   </ThemedText>
-                </View>
+                </Pressable>
               ))}
             </View>
           </View>

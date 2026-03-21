@@ -144,9 +144,24 @@ export default function LiveChatQueueScreen() {
       .channel('live-chat-queue')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'live_chat_sessions' }, loadSessions)
       .subscribe();
+
+    // Deep-link: when advisor taps push notification while app is closed/backgrounded,
+    // navigate to the live chat queue so incoming call overlay shows
+    let notifSub: any;
+    if (Platform.OS !== 'web') {
+      notifSub = Notifications.addNotificationResponseReceivedListener((response) => {
+        const sessionId = response.notification.request.content.data?.sessionId as string | undefined;
+        if (sessionId) {
+          // Reload so the incoming call overlay appears for this session
+          loadSessions();
+        }
+      });
+    }
+
     return () => {
       supabase.removeChannel(channel);
       stopRingtone();
+      notifSub?.remove?.();
     };
   }, []);
 

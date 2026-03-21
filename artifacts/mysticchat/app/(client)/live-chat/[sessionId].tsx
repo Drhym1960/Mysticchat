@@ -1,9 +1,8 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
 import {
   View, StyleSheet, FlatList, TextInput, Pressable,
-  Image, Platform, Alert,
+  Image, Platform, Alert, KeyboardAvoidingView, Modal, ActivityIndicator,
 } from 'react-native';
-import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,6 +11,8 @@ import * as Haptics from 'expo-haptics';
 
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
+import { createPaymentIntent } from '@/lib/api';
+import { usePaymentSheet } from '@/hooks/usePaymentSheet';
 import { COLORS } from '@/constants/colors';
 import ThemedText from '@/components/ui/ThemedText';
 import MessageBubble from '@/components/ui/MessageBubble';
@@ -20,6 +21,15 @@ import MysticButton from '@/components/ui/MysticButton';
 const advisorImage = require('@/assets/service-live.png');
 
 const GRACE_SECONDS = 35;
+
+const EXTENSION_OPTIONS = [
+  { minutes: 5, price: 8.99 },
+  { minutes: 10, price: 14.99 },
+  { minutes: 15, price: 19.99 },
+  { minutes: 30, price: 34.99 },
+  { minutes: 45, price: 44.99 },
+  { minutes: 60, price: 59.99 },
+];
 
 interface Message {
   id: string;
@@ -37,6 +47,7 @@ export default function LiveChatScreen() {
   const inputRef = useRef<TextInput>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const graceRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const graceStarted = useRef(false);
 
   const [messages, setMessages] = useState<Message[]>([]);
   const [text, setText] = useState('');
@@ -47,14 +58,30 @@ export default function LiveChatScreen() {
   const [inGrace, setInGrace] = useState(false);
   const [graceLeft, setGraceLeft] = useState(GRACE_SECONDS);
 
-  // Cleanup all timers
-  const clearAllTimers = () => {
+  // Add-time modal state
+  const [showAddTime, setShowAddTime] = useState(false);
+  const [selectedExtension, setSelectedExtension] = useState(EXTENSION_OPTIONS[0]);
+  const [paying, setPaying] = useState(false);
+  const { initPaymentSheet, presentPaymentSheet } = usePaymentSheet();
+
+  const clearAllTimers = useCallback(() => {
     timerRef.current && clearInterval(timerRef.current);
     graceRef.current && clearInterval(graceRef.current);
-  };
+  }, []);
 
-  // Start the 35-second grace period
-  const startGrace = () => {
+  const endSession = useCallback(async () => {
+    clearAllTimers();
+    setSessionEnded(true);
+    setInGrace(false);
+    await supabase
+      .from('live_chat_sessions')
+      .update({ status: 'ended' })
+      .eq('id', sessionId);
+  }, [sessionId, clearAllTimers]);
+
+  const startGrace = useCallback(() => {
+    if (graceStarted.current) return;
+    graceStarted.current = true;
     clearAllTimers();
     setInGrace(true);
     setGraceLeft(GRACE_SECONDS);
@@ -71,17 +98,16 @@ export default function LiveChatScreen() {
         return next;
       });
     }, 1000);
-  };
+  }, [clearAllTimers, endSession]);
 
-  const endSession = async () => {
+  const resumeFromGrace = useCallback((newEndsAt: Date) => {
+    graceStarted.current = false;
     clearAllTimers();
-    setSessionEnded(true);
     setInGrace(false);
-    await supabase
-      .from('live_chat_sessions')
-      .update({ status: 'ended' })
-      .eq('id', sessionId);
-  };
+    setEndsAt(newEndsAt);
+    const newLeft = Math.max(0, Math.floor((newEndsAt.getTime() - Date.now()) / 1000));
+    setTimeLeft(newLeft);
+  }, [clearAllTimers]);
 
   useEffect(() => {
     const load = async () => {
@@ -128,20 +154,19 @@ export default function LiveChatScreen() {
         table: 'live_chat_sessions',
         filter: `id=eq.${sessionId}`,
       }, (payload) => {
-        if (payload.new.status === 'ended') {
+        const updated = payload.new;
+        if (updated.status === 'ended' || updated.status === 'expired') {
           clearAllTimers();
           setSessionEnded(true);
           setInGrace(false);
+          return;
         }
-        // If ends_at was extended (client added time), resume
-        if (payload.new.ends_at && payload.new.status === 'accepted') {
-          const newEnd = new Date(payload.new.ends_at);
+        // Client added time → session extended
+        if (updated.ends_at && updated.status === 'accepted') {
+          const newEnd = new Date(updated.ends_at);
           const newLeft = Math.max(0, Math.floor((newEnd.getTime() - Date.now()) / 1000));
           if (newLeft > 0) {
-            clearAllTimers();
-            setInGrace(false);
-            setEndsAt(newEnd);
-            setTimeLeft(newLeft);
+            resumeFromGrace(newEnd);
           }
         }
       })
@@ -154,7 +179,7 @@ export default function LiveChatScreen() {
     };
   }, [sessionId]);
 
-  // Main countdown timer
+  // Main countdown
   useEffect(() => {
     if (!endsAt || inGrace || sessionEnded) return;
     timerRef.current = setInterval(() => {
@@ -165,7 +190,7 @@ export default function LiveChatScreen() {
         startGrace();
       }
     }, 1000);
-    return () => { timerRef.current && clearInterval(timerRef.current!); };
+    return () => { timerRef.current && clearInterval(timerRef.current); };
   }, [endsAt, inGrace, sessionEnded]);
 
   const handleSend = async () => {
@@ -186,21 +211,74 @@ export default function LiveChatScreen() {
     }
   };
 
-  const handleAddTime = () => {
-    // Navigate to extend session screen
-    // For now, go back to services to buy more time
-    Alert.alert(
-      'Add More Time',
-      'To extend this session, go back and book another live chat session.',
-      [
-        { text: 'Stay', style: 'cancel' },
-        {
-          text: 'End Session',
-          style: 'destructive',
-          onPress: endSession,
+  // Pay for session extension during grace
+  const handlePayExtension = async () => {
+    setPaying(true);
+    try {
+      const data = await createPaymentIntent({
+        kind: 'live_chat_extension',
+        sessionId,
+        additionalMinutes: selectedExtension.minutes,
+      });
+
+      const { error: initError } = await initPaymentSheet({
+        paymentIntentClientSecret: data.paymentIntentClientSecret,
+        merchantDisplayName: 'MysticChat',
+        style: 'alwaysDark',
+        appearance: {
+          colors: {
+            primary: '#8B5CF6',
+            background: '#1A0A3A',
+            componentBackground: '#2D1B69',
+            componentBorder: '#7C3AED4D',
+            componentDivider: '#2D1F4E',
+            primaryText: '#F5F3FF',
+            secondaryText: '#A89EC4',
+            componentText: '#F5F3FF',
+            placeholderText: '#A89EC4',
+            icon: '#A89EC4',
+            error: '#EF4444',
+          },
         },
-      ]
-    );
+      });
+
+      if (initError) {
+        Alert.alert('Payment Setup Failed', initError.message);
+        return;
+      }
+
+      const { error: presentError } = await presentPaymentSheet();
+      if (presentError) {
+        if ((presentError as any).code !== 'Canceled') {
+          Alert.alert('Payment Failed', presentError.message);
+        }
+        return;
+      }
+
+      // Payment succeeded — extend session in DB
+      const newEndsAt = new Date(Date.now() + selectedExtension.minutes * 60 * 1000);
+      const { error: updateErr } = await supabase
+        .from('live_chat_sessions')
+        .update({
+          ends_at: newEndsAt.toISOString(),
+          status: 'accepted',
+          minutes_purchased: selectedExtension.minutes,
+          total_paid: selectedExtension.price,
+        })
+        .eq('id', sessionId);
+
+      if (updateErr) {
+        Alert.alert('Error', 'Payment succeeded but could not extend session. Contact support.');
+        return;
+      }
+
+      setShowAddTime(false);
+      resumeFromGrace(newEndsAt);
+    } catch (err: any) {
+      Alert.alert('Error', err.message || 'Could not process extension payment.');
+    } finally {
+      setPaying(false);
+    }
   };
 
   const mins = Math.floor(timeLeft / 60);
@@ -256,7 +334,7 @@ export default function LiveChatScreen() {
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        keyboardVerticalOffset={0}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 24}
       >
         <FlatList
           ref={listRef}
@@ -296,16 +374,16 @@ export default function LiveChatScreen() {
                 Time's Up!
               </ThemedText>
               <ThemedText variant="body" color={COLORS.textSecondary} style={{ textAlign: 'center', marginTop: 8, paddingHorizontal: 24 }}>
-                Add more time to continue your reading or the session will end.
+                Add more time to continue your reading
               </ThemedText>
               <View style={styles.graceTimer}>
                 <ThemedText style={{ fontFamily: 'Inter_700Bold', fontSize: 48, color: graceLeft <= 10 ? COLORS.error : COLORS.warning }}>
                   {graceLeft}
                 </ThemedText>
-                <ThemedText variant="body" color={COLORS.textSecondary}>seconds remaining</ThemedText>
+                <ThemedText variant="body" color={COLORS.textSecondary}>seconds to add time</ThemedText>
               </View>
               <MysticButton
-                onPress={handleAddTime}
+                onPress={() => setShowAddTime(true)}
                 label="Add More Time"
                 style={{ width: '80%', marginTop: 8 }}
               />
@@ -350,19 +428,93 @@ export default function LiveChatScreen() {
           </View>
         ) : null}
       </KeyboardAvoidingView>
+
+      {/* Add More Time modal */}
+      <Modal
+        visible={showAddTime}
+        transparent
+        animationType="slide"
+        onRequestClose={() => !paying && setShowAddTime(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalSheet}>
+            <LinearGradient colors={['#1A0A3A', '#0F0A1E']} style={StyleSheet.absoluteFill} />
+            <View style={styles.modalHandle} />
+
+            <ThemedText variant="h2" style={{ textAlign: 'center', marginTop: 8 }}>Add More Time</ThemedText>
+            <ThemedText variant="body" color={COLORS.textSecondary} style={{ textAlign: 'center', marginTop: 6, marginBottom: 20 }}>
+              Select a duration to continue your reading
+            </ThemedText>
+
+            <View style={styles.extGrid}>
+              {EXTENSION_OPTIONS.map((opt) => (
+                <Pressable
+                  key={opt.minutes}
+                  onPress={() => setSelectedExtension(opt)}
+                  style={[
+                    styles.extOption,
+                    selectedExtension.minutes === opt.minutes && styles.extSelected,
+                  ]}
+                >
+                  <Feather
+                    name="clock"
+                    size={18}
+                    color={selectedExtension.minutes === opt.minutes ? COLORS.accent : COLORS.textSecondary}
+                  />
+                  <ThemedText
+                    variant="h3"
+                    color={selectedExtension.minutes === opt.minutes ? COLORS.text : COLORS.textSecondary}
+                    style={{ marginTop: 4 }}
+                  >
+                    {opt.minutes} min
+                  </ThemedText>
+                  <ThemedText style={{ color: COLORS.gold, fontFamily: 'Inter_600SemiBold', marginTop: 2, fontSize: 13 }}>
+                    ${opt.price.toFixed(2)}
+                  </ThemedText>
+                </Pressable>
+              ))}
+            </View>
+
+            <View style={styles.extSummary}>
+              <ThemedText variant="body" color={COLORS.textSecondary}>You're adding</ThemedText>
+              <ThemedText variant="h3" color={COLORS.gold}>
+                {selectedExtension.minutes} min · ${selectedExtension.price.toFixed(2)}
+              </ThemedText>
+            </View>
+
+            {paying ? (
+              <View style={{ alignItems: 'center', paddingVertical: 20 }}>
+                <ActivityIndicator color={COLORS.accent} size="large" />
+                <ThemedText variant="body" color={COLORS.textSecondary} style={{ marginTop: 12 }}>Processing payment...</ThemedText>
+              </View>
+            ) : (
+              <>
+                <MysticButton
+                  onPress={handlePayExtension}
+                  label={`Pay $${selectedExtension.price.toFixed(2)} & Continue`}
+                  style={{ marginTop: 12 }}
+                />
+                <MysticButton
+                  onPress={() => setShowAddTime(false)}
+                  label="Cancel"
+                  variant="ghost"
+                  style={{ marginTop: 8 }}
+                />
+              </>
+            )}
+            <View style={{ height: Math.max(insets.bottom, 16) }} />
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingBottom: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
-    gap: 8,
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: 16, paddingBottom: 12,
+    borderBottomWidth: 1, borderBottomColor: COLORS.border, gap: 8,
   },
   backBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   advisorRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
@@ -370,66 +522,69 @@ const styles = StyleSheet.create({
   liveIndicator: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 },
   liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#10B981' },
   timer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-    borderWidth: 1,
-    marginTop: 2,
+    flexDirection: 'row', alignItems: 'center',
+    paddingHorizontal: 10, paddingVertical: 4,
+    borderRadius: 12, borderWidth: 1, marginTop: 2,
   },
   emptyChat: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 60 },
   inputBar: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 8,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
-    backgroundColor: COLORS.surface,
-    paddingTop: 8,
-    paddingHorizontal: 12,
+    flexDirection: 'row', alignItems: 'flex-end', gap: 8,
+    borderTopWidth: 1, borderTopColor: COLORS.border,
+    backgroundColor: COLORS.surface, paddingTop: 8, paddingHorizontal: 12,
   },
   textInput: {
-    flex: 1,
-    backgroundColor: COLORS.surface2,
-    borderRadius: 20,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    color: COLORS.text,
-    fontFamily: 'Inter_400Regular',
-    fontSize: 15,
-    maxHeight: 100,
-    borderWidth: 1,
-    borderColor: COLORS.border,
+    flex: 1, backgroundColor: COLORS.surface2,
+    borderRadius: 20, paddingHorizontal: 16, paddingVertical: 10,
+    color: COLORS.text, fontFamily: 'Inter_400Regular', fontSize: 15,
+    maxHeight: 100, borderWidth: 1, borderColor: COLORS.border,
   },
   sendBtn: { marginBottom: 2 },
   sendGradient: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
   endedBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
-    padding: 16,
-    backgroundColor: COLORS.surface,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    borderTopWidth: 1, borderTopColor: COLORS.border,
+    padding: 16, backgroundColor: COLORS.surface,
   },
-  // Grace period
   graceOverlay: {
     ...StyleSheet.absoluteFillObject,
-    zIndex: 100,
-    alignItems: 'center',
-    justifyContent: 'center',
+    zIndex: 100, alignItems: 'center', justifyContent: 'center',
   },
   graceContent: { alignItems: 'center', width: '100%', paddingHorizontal: 24 },
   graceIcon: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
+    width: 72, height: 72, borderRadius: 36,
     backgroundColor: COLORS.warning + '22',
-    borderWidth: 1,
-    borderColor: COLORS.warning + '55',
-    alignItems: 'center',
-    justifyContent: 'center',
+    borderWidth: 1, borderColor: COLORS.warning + '55',
+    alignItems: 'center', justifyContent: 'center',
   },
   graceTimer: { alignItems: 'center', marginVertical: 20 },
+  // Add time modal
+  modalOverlay: {
+    flex: 1, justifyContent: 'flex-end',
+    backgroundColor: 'rgba(0,0,0,0.7)',
+  },
+  modalSheet: {
+    borderTopLeftRadius: 28, borderTopRightRadius: 28,
+    paddingHorizontal: 24, paddingTop: 8, overflow: 'hidden',
+    borderWidth: 1, borderBottomWidth: 0, borderColor: COLORS.cardBorder,
+  },
+  modalHandle: {
+    width: 40, height: 4, borderRadius: 2,
+    backgroundColor: COLORS.border,
+    alignSelf: 'center', marginBottom: 16,
+  },
+  extGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  extOption: {
+    flex: 1, minWidth: '28%',
+    backgroundColor: COLORS.surface2,
+    borderRadius: 12, padding: 14,
+    alignItems: 'center',
+    borderWidth: 1, borderColor: COLORS.border,
+  },
+  extSelected: { borderColor: COLORS.accent, backgroundColor: COLORS.primary + '22' },
+  extSummary: {
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    backgroundColor: COLORS.surface,
+    borderRadius: 12, padding: 14, marginTop: 16,
+    borderWidth: 1, borderColor: COLORS.cardBorder,
+  },
 });

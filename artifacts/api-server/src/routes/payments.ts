@@ -60,6 +60,33 @@ router.post('/create-payment-intent', async (req, res) => {
       customerId = (session.profiles as any)?.stripe_customer_id ?? undefined;
       metadata.record_id = id;
 
+    } else if (kind === 'live_chat_extension') {
+      // Extend an existing (already-paid) live chat session
+      const { sessionId: extSessionId, additionalMinutes } = req.body as {
+        sessionId: string;
+        additionalMinutes: number;
+      };
+      if (!extSessionId || !additionalMinutes) {
+        return res.status(400).json({ error: 'sessionId and additionalMinutes required' });
+      }
+      const EXTENSION_PRICING: Record<number, number> = {
+        5: 8.99, 10: 14.99, 15: 19.99, 30: 34.99, 45: 44.99, 60: 59.99,
+      };
+      const price = EXTENSION_PRICING[additionalMinutes];
+      if (!price) return res.status(400).json({ error: 'Invalid extension duration' });
+
+      const { data: sess, error: sessErr } = await supabase
+        .from('live_chat_sessions')
+        .select('client_id, profiles(stripe_customer_id)')
+        .eq('id', extSessionId)
+        .single();
+      if (sessErr || !sess) return res.status(404).json({ error: 'Session not found' });
+
+      stripeAmount = Math.round(price * 100);
+      customerId = (sess.profiles as any)?.stripe_customer_id ?? undefined;
+      metadata.record_id = extSessionId;
+      metadata.additional_minutes = additionalMinutes.toString();
+
     } else if (kind === 'credits') {
       if (!userId || !amount) {
         return res.status(400).json({ error: 'userId and amount are required for credits' });

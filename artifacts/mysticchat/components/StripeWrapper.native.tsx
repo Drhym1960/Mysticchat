@@ -6,6 +6,7 @@ export default function StripeWrapper({ children }: { children: React.ReactNode 
     <StripeProvider
       publishableKey={process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY!}
       merchantIdentifier="merchant.com.mysticchat.app"
+      urlScheme="mysticchat"
     >
       <>{children}</>
     </StripeProvider>
