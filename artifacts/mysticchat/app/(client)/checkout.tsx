@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import {
-  View, StyleSheet, Alert, ActivityIndicator,
+  View, StyleSheet, Alert, ScrollView,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -54,7 +54,7 @@ export default function CheckoutScreen() {
       const { error: presentError } = await presentPaymentSheet();
 
       if (presentError) {
-        if (presentError.code !== 'Canceled') {
+        if ((presentError as any).code !== 'Canceled') {
           Alert.alert('Payment Failed', presentError.message);
         }
         return;
@@ -81,9 +81,18 @@ export default function CheckoutScreen() {
         colors={[COLORS.background, COLORS.surface, COLORS.background]}
         style={StyleSheet.absoluteFill}
       />
-      <View style={[styles.content, { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 32 }]}>
-        <Feather name="arrow-left" size={24} color={COLORS.text} onPress={() => router.back()} />
 
+      {/* Header bar */}
+      <View style={[styles.topBar, { paddingTop: insets.top + 12 }]}>
+        <Feather name="arrow-left" size={24} color={COLORS.text} onPress={() => router.back()} />
+      </View>
+
+      {/* Scrollable centre content */}
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
         <View style={styles.center}>
           <LinearGradient
             colors={[COLORS.primary + '33', COLORS.primary + '11']}
@@ -103,7 +112,10 @@ export default function CheckoutScreen() {
             </ThemedText>
           </View>
         </View>
+      </ScrollView>
 
+      {/* Sticky footer — always visible above home indicator */}
+      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}>
         <MysticButton
           onPress={handlePay}
           label="Pay Now"
@@ -116,8 +128,22 @@ export default function CheckoutScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  content: { flex: 1, paddingHorizontal: 24, gap: 24 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  topBar: {
+    paddingHorizontal: 24,
+    paddingBottom: 8,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    paddingHorizontal: 24,
+    paddingTop: 20,
+    paddingBottom: 16,
+  },
+  center: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 300,
+  },
   iconCircle: {
     width: 100,
     height: 100,
@@ -137,5 +163,12 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     borderWidth: 1,
     borderColor: COLORS.success + '44',
+  },
+  footer: {
+    paddingHorizontal: 24,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+    backgroundColor: COLORS.background,
   },
 });

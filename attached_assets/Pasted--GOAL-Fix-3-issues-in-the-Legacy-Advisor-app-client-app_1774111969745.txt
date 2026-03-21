@@ -1,0 +1,118 @@
+
+
+GOAL
+Fix 3 issues in the Legacy/Advisor app + client app UI, and fix Stripe purchase errors.
+
+1. AVAILABILITY TOGGLE SHOWS “OFFLINE” EVEN WHEN TURNED ON (Advisor Profile)
+Problem: When I toggle “Available for Live Chat” ON, the UI still shows “Offline”. When I toggle OFF, it doesn’t reliably stay OFF.
+
+
+
+What to do:
+
+Make the availability switch write to the backend immediately (Supabase) and also update local UI state instantly (optimistic update).
+
+Ensure the UI “Offline/Online” label is driven by the same source-of-truth field as the toggle (don’t compute from a different field).
+
+Confirm which fields are being used (examples): advisor_available, is_online, availability_status. Use ONE consistent field for availability and derive “Offline/Online” from it.
+
+On screen load, fetch the latest profile state from Supabase and hydrate the toggle + label correctly.
+
+Add a realtime subscription (Supabase realtime) to update the UI if the value changes elsewhere.
+
+If there’s a second flag like is_online, clarify meaning:
+
+advisor_available = user accepts calls/chats
+
+is_online = app currently active (optional)
+Then display:
+
+“Available” when advisor_available=true
+
+“Offline” when advisor_available=false
+Don’t block “Available” just because is_online is false (unless we explicitly want that behavior).
+
+
+
+2. MESSAGE BOX HIDDEN BEHIND KEYBOARD (Advisor + Client)
+Problem: On chat/delivery screens, the input box is too low and becomes hard to type; keyboard overlaps, user can’t see what they are typing.
+
+
+
+What to do:
+
+Wrap chat screens with KeyboardAvoidingView (iOS) and proper Android keyboard handling.
+
+Use SafeAreaView + bottom padding equal to tab bar height.
+
+Ensure the message input is pinned ABOVE the keyboard using:
+
+KeyboardAvoidingView + behavior="padding" (iOS)
+
+On Android, use android:windowSoftInputMode="adjustResize" (Expo/React Native config) and ensure container flex layout supports resize.
+
+
+In chat screen layout:
+
+Messages list = flex: 1 with contentContainerStyle={{ paddingBottom: INPUT_HEIGHT + EXTRA }}
+
+Input bar = fixed at bottom (inside keyboard avoiding container), not inside scroll view.
+
+
+Confirm that when keyboard opens, the screen scrolls to the latest message and the input stays fully visible.
+
+
+3. PURCHASE BUTTON HIDDEN (CLIENT CHECKOUT SCREEN)
+Problem: The “Continue to Payment” button is partially hidden at the bottom.
+
+
+
+What to do:
+
+Ensure the checkout button sits above the bottom nav/tab bar and safe area.
+
+Add paddingBottom to the page container OR move the CTA into a fixed sticky footer with safe-area inset.
+
+If using ScrollView, keep CTA outside the ScrollView (sticky footer), or add enough bottom spacing so it’s always visible.
+
+Test on small-screen devices and when keyboard is open.
+
+
+4. STRIPE PURCHASE ERRORS (STRIPE NOT WORKING)
+Problem: Purchases fail with Stripe errors.
+
+
+
+What to do (debug checklist):
+
+Log and surface the real Stripe error message (don’t swallow it). Add console logs + user-friendly toast.
+
+Verify Stripe keys are loaded correctly from env (EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY and any server-side secret key usage).
+
+Confirm Stripe is used the correct way for mobile:
+
+Create PaymentIntent on backend (Supabase Edge Function or server)
+
+Return client_secret
+
+Use Stripe React Native initPaymentSheet and presentPaymentSheet (or confirmPayment if using card form)
+
+
+Confirm currency/amount are sent as integer cents (e.g., $5.99 => 599).
+
+Confirm return URLs / merchant identifiers / Android package name configuration are correct for the build.
+
+Make sure test mode keys are used with test cards (or live keys with live cards).
+
+If using “mock payment” in some areas, ensure Stripe flow is not mixed with mock flow causing inconsistent state.
+
+
+DELIVERABLE
+
+Availability toggle correctly reflects Online/Offline immediately and persists after app restart.
+
+Message input is always visible above keyboard (advisor + client).
+
+Checkout CTA is always visible and clickable.
+
+Stripe purchases complete successfully; if they fail, the exact error is logged and shown clearly so we can fix fast.

@@ -1,18 +1,6 @@
-type InitPaymentSheetParams = {
-  paymentIntentClientSecret: string;
-  merchantDisplayName?: string;
-  style?: string;
-  appearance?: Record<string, any>;
-};
+import { useStripe } from '@stripe/stripe-react-native';
 
 export function usePaymentSheet() {
-  const initPaymentSheet = async (_params: InitPaymentSheetParams) => ({
-    error: undefined as any,
-  });
-
-  const presentPaymentSheet = async (_options?: any) => ({
-    error: undefined as any,
-  });
-
+  const { initPaymentSheet, presentPaymentSheet } = useStripe();
   return { initPaymentSheet, presentPaymentSheet };
 }

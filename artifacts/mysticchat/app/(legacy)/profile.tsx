@@ -22,12 +22,20 @@ const INFO_LINKS = [
 export default function AdvisorProfileScreen() {
   const { profile, user, signOut, refreshProfile } = useAuth();
   const insets = useSafeAreaInsets();
-  const [available, setAvailable] = useState(profile?.advisor_available ?? true);
+  // Hydrate from profile every time it changes (handles app restart / realtime updates)
+  const [available, setAvailable] = useState<boolean>(profile?.advisor_available ?? false);
   const [toggling, setToggling] = useState(false);
   const [showSignOutConfirm, setShowSignOutConfirm] = useState(false);
   const topPad = Platform.OS === 'web' ? 67 : insets.top;
 
+  // Keep local state in sync whenever profile refreshes
+  React.useEffect(() => {
+    if (profile) setAvailable(profile.advisor_available);
+  }, [profile?.advisor_available]);
+
   const toggleFAAST = async (value: boolean) => {
+    // Optimistic update — show change immediately before network call
+    setAvailable(value);
     setToggling(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     const { error } = await supabase
@@ -35,9 +43,10 @@ export default function AdvisorProfileScreen() {
       .update({ advisor_available: value })
       .eq('id', user!.id);
     if (error) {
+      // Revert on failure
+      setAvailable(!value);
       Alert.alert('Error', error.message);
     } else {
-      setAvailable(value);
       await refreshProfile();
     }
     setToggling(false);
@@ -107,9 +116,9 @@ export default function AdvisorProfileScreen() {
             />
           </View>
           <View style={[styles.statusRow, { borderTopWidth: 1, borderTopColor: COLORS.border, paddingTop: 12, marginTop: 12 }]}>
-            <View style={[styles.dot, { backgroundColor: profile?.is_online ? COLORS.success : COLORS.textSecondary }]} />
-            <ThemedText variant="body" color={profile?.is_online ? COLORS.success : COLORS.textSecondary}>
-              {profile?.is_online ? 'Online' : 'Offline'}
+            <View style={[styles.dot, { backgroundColor: available ? COLORS.success : COLORS.textSecondary }]} />
+            <ThemedText variant="body" color={available ? COLORS.success : COLORS.textSecondary}>
+              {available ? 'Available' : 'Offline'}
             </ThemedText>
           </View>
         </View>
